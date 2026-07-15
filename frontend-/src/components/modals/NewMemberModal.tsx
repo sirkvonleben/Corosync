@@ -1,4 +1,5 @@
 // frontend-snc/src/components/modals/NewMemberModal.tsx
+
 import React, { useState } from 'react';
 import { 
   Modal, 
@@ -21,6 +22,9 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
   const [fechaNacimiento, setFechaNacimiento] = useState('');
   const [esCantante, setEsCantante] = useState(false);
   const [esMusico, setEsMusico] = useState(false);
+  
+  // Nuevo estado para el instrumento
+  const [instrumento, setInstrumento] = useState('');
 
   return (
     <Modal
@@ -73,8 +77,9 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
               />
             </View>
 
-            {/* Toggles de Roles */}
+            {/* Contenedor Interactivo de Roles */}
             <View style={styles.togglesContainer}>
+              
               <View style={styles.toggleRow}>
                 <View style={styles.toggleLabelGroup}>
                   <View style={[styles.iconBox, { backgroundColor: '#f3e8ff' }]}>
@@ -104,6 +109,28 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
                   thumbColor="#ffffff"
                 />
               </View>
+
+              {/* LÓGICA CONDICIONAL 1: Etiqueta Polivalente */}
+              {(esCantante && esMusico) && (
+                <View style={styles.badgePolivalente}>
+                  <Text style={styles.badgeText}>⭐ Rol asignado: Polivalente</Text>
+                </View>
+              )}
+
+              {/* LÓGICA CONDICIONAL 2: Input de Instrumento */}
+              {esMusico && (
+                <View style={styles.instrumentContainer}>
+                  <Text style={styles.label}>¿Qué instrumento toca?</Text>
+                  <TextInput
+                    style={styles.inputInstrument}
+                    placeholder="Ej. Guitarra, Piano, Cajón..."
+                    placeholderTextColor="#94a3b8"
+                    value={instrumento}
+                    onChangeText={setInstrumento}
+                  />
+                </View>
+              )}
+
             </View>
 
           </View>
@@ -244,6 +271,39 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#334155',
+  },
+  // Nuevos estilos para la lógica condicional
+  badgePolivalente: {
+    backgroundColor: '#fef3c7', // ámbar muy claro
+    borderColor: '#fde68a', // borde ámbar
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: -4, // Ajuste sutil para acercarlo a los toggles
+  },
+  badgeText: {
+    color: '#b45309', // texto ámbar oscuro
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  instrumentContainer: {
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+  },
+  inputInstrument: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#1e293b',
   },
   footer: {
     flexDirection: 'row',
