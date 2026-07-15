@@ -10,3 +10,40 @@ export interface User {
   rol_calculado: RolCalculado;
   instrumento?: string; // Opcional, solo requerido si es músico
 }
+// Tipos estrictos para la gestión de eventos según las reglas de negocio
+export type TipoEvento = 'Misa' | 'Ensayo' | 'Retiro';
+
+export type TiempoLiturgico = 
+  | 'ordinario' 
+  | 'cuaresma' 
+  | 'semana_santa' 
+  | 'pascua' 
+  | 'pentecostes' 
+  | 'adviento' 
+  | 'navidad' 
+  | 'epifania';
+
+export type ParteMisa = 
+  | 'Entrada' 
+  | 'Piedad' 
+  | 'Gloria' 
+  | 'Aleluya' 
+  | 'Comunión' 
+  | 'Salida' 
+  | 'Adoración' 
+  | 'Ordinario';
+
+// Usamos el nombre CoroEvent para evitar conflictos con el objeto "Event" nativo del navegador/JavaScript
+export interface CoroEvent {
+  id: string;
+  titulo: string;
+  tipo: TipoEvento;
+  fecha: string; // Formato ISO 8601 (YYYY-MM-DD)
+  hora: string;
+  lugar: string;
+  tiempo_liturgico?: TiempoLiturgico; // Opcional, principalmente para Misas
+  partes_misa?: ParteMisa[]; // Arreglo de strings con los momentos litúrgicos
+  notas_descripcion?: string;
+  convocados: string[]; // Array de IDs de los usuarios (Users)
+  setlist: string[]; // Array de IDs de las canciones (Songs)
+}
