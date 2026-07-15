@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Eventos/views/NewEventView.tsx
 
-import React, { useState } from 'react';
+import React from 'react';
 import { 
   View, 
   Text, 
@@ -8,19 +8,50 @@ import {
   TouchableOpacity, 
   ScrollView, 
   StyleSheet,
-  SafeAreaView
+  SafeAreaView,
+  Alert
 } from 'react-native';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { TiempoLiturgico } from '../../../models/types';
+import { useCoroStore } from '../../../store/useCoroStore';
+
+// 1. Definición del Esquema de Validación Estricto con Zod
+const eventSchema = z.object({
+  titulo: z.string().min(4, 'El título debe tener al menos 4 caracteres'),
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato inválido. Usa YYYY-MM-DD'),
+  hora: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Formato inválido. Usa HH:MM'),
+  lugar: z.string().min(3, 'El lugar es obligatorio'),
+  tiempo_liturgico: z.enum([
+    'ordinario', 'cuaresma', 'semana_santa', 'pascua', 
+    'pentecostes', 'adviento', 'navidad', 'epifania', ''
+  ]).optional(),
+});
+
+type EventFormData = z.infer<typeof eventSchema>;
 
 export const NewEventView = () => {
-  // Estados locales temporales (En la Sub-tarea 3 los cambiaremos por react-hook-form)
-  const [titulo, setTitulo] = useState('');
-  const [fecha, setFecha] = useState('');
-  const [hora, setHora] = useState('');
-  const [lugar, setLugar] = useState('Parroquia Principal');
-  const [tiempoLiturgico, setTiempoLiturgico] = useState<TiempoLiturgico | ''>('');
+  // 2. Conexión con el estado global (Zustand)
+  const addEvent = useCoroStore((state) => state.addEvent);
 
-  // Arreglo auxiliar para renderizar los "Chips" del tiempo litúrgico de forma elegante en móvil
+  // 3. Configuración del formulario
+  const { 
+    control, 
+    handleSubmit, 
+    reset,
+    formState: { errors } 
+  } = useForm<EventFormData>({
+    resolver: zodResolver(eventSchema),
+    defaultValues: {
+      titulo: '',
+      fecha: '',
+      hora: '',
+      lugar: 'Parroquia Principal',
+      tiempo_liturgico: '',
+    },
+  });
+
   const tiemposLiturgicos: { label: string, value: TiempoLiturgico }[] = [
     { label: 'Ordinario', value: 'ordinario' },
     { label: 'Cuaresma', value: 'cuaresma' },
@@ -29,6 +60,26 @@ export const NewEventView = () => {
     { label: 'Adviento', value: 'adviento' },
     { label: 'Navidad', value: 'navidad' },
   ];
+
+  // 4. Lógica de envío y empaquetado del evento
+  const onSubmit = (data: EventFormData) => {
+    // Despachamos la información hacia el Store Global
+    addEvent({
+      titulo: data.titulo,
+      fecha: data.fecha,
+      hora: data.hora,
+      lugar: data.lugar,
+      tipo: 'Misa', // Por defecto 'Misa' hasta que implementemos HU-02
+      tiempo_liturgico: data.tiempo_liturgico ? (data.tiempo_liturgico as TiempoLiturgico) : undefined,
+      convocados: [], // Arreglo vacío por defecto (se llenará en la HU-09)
+      setlist: [],    // Arreglo vacío por defecto
+    });
+
+    Alert.alert('Éxito', 'El evento litúrgico se agendó correctamente.');
+    reset();
+    
+    // Aquí a futuro implementaremos navigation.goBack() para volver al Dashboard
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -45,13 +96,11 @@ export const NewEventView = () => {
         </View>
       </View>
 
-      {/* ÁREA DE SCROLL PRINCIPAL */}
       <ScrollView 
         style={styles.mainScroll} 
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        
         {/* TARJETA 1: Datos Generales */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
@@ -59,49 +108,80 @@ export const NewEventView = () => {
             <Text style={styles.cardTitle}>Datos Generales</Text>
           </View>
 
+          {/* Título */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Título del Evento</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ej. Misa Dominical, Retiro..."
-              placeholderTextColor="#94a3b8"
-              value={titulo}
-              onChangeText={setTitulo}
+            <Controller
+              control={control}
+              name="titulo"
+              render={({ field: { onChange, value } }) => (
+                <TextInput
+                  style={[styles.input, errors.titulo && styles.inputError]}
+                  placeholder="Ej. Misa Dominical, Retiro..."
+                  placeholderTextColor="#94a3b8"
+                  value={value}
+                  onChangeText={onChange}
+                />
+              )}
             />
+            {errors.titulo && <Text style={styles.errorText}>{errors.titulo.message}</Text>}
           </View>
 
+          {/* Fecha y Hora */}
           <View style={styles.row}>
             <View style={[styles.inputGroup, { flex: 1, marginRight: 12 }]}>
               <Text style={styles.label}>Fecha</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor="#94a3b8"
-                value={fecha}
-                onChangeText={setFecha}
+              <Controller
+                control={control}
+                name="fecha"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    style={[styles.input, errors.fecha && styles.inputError]}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor="#94a3b8"
+                    value={value}
+                    onChangeText={onChange}
+                  />
+                )}
               />
+              {errors.fecha && <Text style={styles.errorText}>{errors.fecha.message}</Text>}
             </View>
             <View style={[styles.inputGroup, { flex: 1 }]}>
               <Text style={styles.label}>Hora</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="HH:MM"
-                placeholderTextColor="#94a3b8"
-                value={hora}
-                onChangeText={setHora}
+              <Controller
+                control={control}
+                name="hora"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    style={[styles.input, errors.hora && styles.inputError]}
+                    placeholder="HH:MM"
+                    placeholderTextColor="#94a3b8"
+                    value={value}
+                    onChangeText={onChange}
+                  />
+                )}
               />
+              {errors.hora && <Text style={styles.errorText}>{errors.hora.message}</Text>}
             </View>
           </View>
 
+          {/* Lugar */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Lugar</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ej. Parroquia Principal"
-              placeholderTextColor="#94a3b8"
-              value={lugar}
-              onChangeText={setLugar}
+            <Controller
+              control={control}
+              name="lugar"
+              render={({ field: { onChange, value } }) => (
+                <TextInput
+                  style={[styles.input, errors.lugar && styles.inputError]}
+                  placeholder="Ej. Parroquia Principal"
+                  placeholderTextColor="#94a3b8"
+                  value={value}
+                  onChangeText={onChange}
+                />
+              )}
             />
+            {errors.lugar && <Text style={styles.errorText}>{errors.lugar.message}</Text>}
           </View>
         </View>
 
@@ -114,39 +194,39 @@ export const NewEventView = () => {
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Tiempo (Temporada)</Text>
-            
-            {/* Scroll Horizontal de Chips para mejor UX en móviles */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
-              {tiemposLiturgicos.map((item) => {
-                const isSelected = tiempoLiturgico === item.value;
-                return (
-                  <TouchableOpacity
-                    key={item.value}
-                    onPress={() => setTiempoLiturgico(item.value)}
-                    style={[styles.chip, isSelected && styles.chipSelected]}
-                  >
-                    <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                      {item.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            <Controller
+              control={control}
+              name="tiempo_liturgico"
+              render={({ field: { onChange, value } }) => (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
+                  {tiemposLiturgicos.map((item) => {
+                    const isSelected = value === item.value;
+                    return (
+                      <TouchableOpacity
+                        key={item.value}
+                        onPress={() => onChange(item.value)}
+                        style={[styles.chip, isSelected && styles.chipSelected]}
+                      >
+                        <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
+                          {item.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            />
           </View>
-          
-          {/* Aquí irá la lógica de "Misa" vs "Ensayo" en la HU-02 */}
-
         </View>
-
       </ScrollView>
 
-      {/* BOTTOM ACTION BAR (Fija en la parte inferior) */}
+      {/* BOTTOM ACTION BAR */}
       <View style={styles.bottomBar}>
-        <TouchableOpacity style={styles.btnCancel}>
+        <TouchableOpacity style={styles.btnCancel} onPress={() => reset()}>
           <Text style={styles.btnCancelText}>Cancelar</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.btnSave}>
+        <TouchableOpacity style={styles.btnSave} onPress={handleSubmit(onSubmit)}>
           <Text style={styles.btnSaveText}>✓ Agendar Evento</Text>
         </TouchableOpacity>
       </View>
@@ -202,7 +282,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 100, // Espacio extra para que el scroll pase la bottomBar
+    paddingBottom: 100,
     gap: 20,
   },
   card: {
@@ -259,6 +339,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#1e293b',
     fontWeight: '600',
+  },
+  inputError: {
+    borderColor: '#ef4444',
+    backgroundColor: '#fef2f2',
+  },
+  errorText: {
+    color: '#ef4444',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+    marginLeft: 4,
   },
   chipsScroll: {
     flexDirection: 'row',
