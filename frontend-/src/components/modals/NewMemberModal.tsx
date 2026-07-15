@@ -1,6 +1,6 @@
 // frontend-snc/src/components/modals/NewMemberModal.tsx
 
-import React, { useState } from 'react';
+import React from 'react';
 import { 
   Modal, 
   View, 
@@ -11,6 +11,40 @@ import {
   StyleSheet 
 } from 'react-native';
 import { BlurView } from 'expo-blur';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useCoroStore } from '../../store/useCoroStore';
+import { RolCalculado } from '../../models/types';
+
+// 1. Esquema de Validación con Zod
+const memberSchema = z.object({
+  nombre_completo: z.string().min(3, 'El nombre debe tener al menos 3 letras'),
+  fecha_nacimiento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato YYYY-MM-DD'),
+  es_cantante: z.boolean(),
+  es_musico: z.boolean(),
+  instrumento: z.string().optional(),
+}).refine((data) => {
+  // Validación de negocio: Si es músico, el instrumento es obligatorio
+  if (data.es_musico && (!data.instrumento || data.instrumento.trim() === '')) {
+    return false;
+  }
+  return true;
+}, {
+  message: 'Debe especificar el instrumento',
+  path: ['instrumento'],
+}).refine((data) => {
+  // Validación de negocio: Al menos un rol debe estar seleccionado
+  if (!data.es_cantante && !data.es_musico) {
+    return false;
+  }
+  return true;
+}, {
+  message: 'Debe seleccionar al menos un rol',
+  path: ['es_cantante'],
+});
+
+type MemberFormData = z.infer<typeof memberSchema>;
 
 interface NewMemberModalProps {
   visible: boolean;
@@ -18,34 +52,80 @@ interface NewMemberModalProps {
 }
 
 export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
-  const [nombre, setNombre] = useState('');
-  const [fechaNacimiento, setFechaNacimiento] = useState('');
-  const [esCantante, setEsCantante] = useState(false);
-  const [esMusico, setEsMusico] = useState(false);
-  
-  // Nuevo estado para el instrumento
-  const [instrumento, setInstrumento] = useState('');
+  // 2. Conexión con el estado global (Zustand)
+  const addUser = useCoroStore((state) => state.addUser);
+
+  // 3. Configuración de React Hook Form
+  const { 
+    control, 
+    handleSubmit, 
+    watch, 
+    reset, 
+    formState: { errors } 
+  } = useForm<MemberFormData>({
+    resolver: zodResolver(memberSchema),
+    defaultValues: {
+      nombre_completo: '',
+      fecha_nacimiento: '',
+      es_cantante: false,
+      es_musico: false,
+      instrumento: '',
+    },
+  });
+
+  // Observamos los toggles para la renderización condicional (UI)
+  const isCantante = watch('es_cantante');
+  const isMusico = watch('es_musico');
+
+  // 4. Lógica de envío y cálculo de rol
+  const onSubmit = (data: MemberFormData) => {
+    let rol_calculado: RolCalculado = 'Cantante';
+    
+    if (data.es_cantante && data.es_musico) {
+      rol_calculado = 'Polivalente';
+    } else if (data.es_musico) {
+      rol_calculado = 'Músico';
+    }
+
+    // Despachamos al store
+    addUser({
+      nombre_completo: data.nombre_completo,
+      fecha_nacimiento: data.fecha_nacimiento,
+      es_cantante: data.es_cantante,
+      es_musico: data.es_musico,
+      rol_calculado,
+      instrumento: data.es_musico ? data.instrumento : undefined,
+    });
+
+    // Limpiamos y cerramos
+    reset();
+    onClose();
+  };
+
+  const handleCancel = () => {
+    reset();
+    onClose();
+  };
 
   return (
     <Modal
       visible={visible}
       transparent={true}
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={handleCancel}
     >
       <BlurView intensity={20} tint="dark" style={styles.overlay}>
         <View style={styles.modalPanel}>
           
           <View style={styles.header}>
             <Text style={styles.title}>Nuevo Integrante</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <TouchableOpacity onPress={handleCancel} style={styles.closeBtn}>
               <Text style={styles.closeBtnText}>✕</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.form}>
             
-            {/* Cargador de Foto de Perfil */}
             <View style={styles.photoUploadContainer}>
               <TouchableOpacity style={styles.photoUploadCircle}>
                 <Text style={styles.photoUploadIcon}>📷</Text>
@@ -53,81 +133,108 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
               </TouchableOpacity>
             </View>
 
-            {/* Input Nombre */}
+            {/* Input Nombre controlado */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Nombre y Apellido</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Ej. Juan Pérez"
-                placeholderTextColor="#94a3b8"
-                value={nombre}
-                onChangeText={setNombre}
+              <Controller
+                control={control}
+                name="nombre_completo"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    style={[styles.input, errors.nombre_completo && styles.inputError]}
+                    placeholder="Ej. Juan Pérez"
+                    placeholderTextColor="#94a3b8"
+                    value={value}
+                    onChangeText={onChange}
+                  />
+                )}
               />
+              {errors.nombre_completo && <Text style={styles.errorText}>{errors.nombre_completo.message}</Text>}
             </View>
 
-            {/* Input Fecha de Nacimiento */}
+            {/* Input Fecha de Nacimiento controlado */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Fecha de Nacimiento</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor="#94a3b8"
-                value={fechaNacimiento}
-                onChangeText={setFechaNacimiento}
+              <Controller
+                control={control}
+                name="fecha_nacimiento"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    style={[styles.input, errors.fecha_nacimiento && styles.inputError]}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor="#94a3b8"
+                    value={value}
+                    onChangeText={onChange}
+                  />
+                )}
               />
+              {errors.fecha_nacimiento && <Text style={styles.errorText}>{errors.fecha_nacimiento.message}</Text>}
             </View>
 
-            {/* Contenedor Interactivo de Roles */}
             <View style={styles.togglesContainer}>
-              
               <View style={styles.toggleRow}>
                 <View style={styles.toggleLabelGroup}>
-                  <View style={[styles.iconBox, { backgroundColor: '#f3e8ff' }]}>
-                    <Text style={{fontSize: 12}}>🎤</Text>
-                  </View>
+                  <View style={[styles.iconBox, { backgroundColor: '#f3e8ff' }]}><Text style={{fontSize: 12}}>🎤</Text></View>
                   <Text style={styles.toggleLabel}>¿Es Cantante?</Text>
                 </View>
-                <Switch
-                  value={esCantante}
-                  onValueChange={setEsCantante}
-                  trackColor={{ false: '#cbd5e1', true: '#3b82f6' }}
-                  thumbColor="#ffffff"
+                <Controller
+                  control={control}
+                  name="es_cantante"
+                  render={({ field: { onChange, value } }) => (
+                    <Switch
+                      value={value}
+                      onValueChange={onChange}
+                      trackColor={{ false: '#cbd5e1', true: '#3b82f6' }}
+                      thumbColor="#ffffff"
+                    />
+                  )}
                 />
               </View>
+              {errors.es_cantante && <Text style={styles.errorText}>{errors.es_cantante.message}</Text>}
               
               <View style={styles.toggleRow}>
                 <View style={styles.toggleLabelGroup}>
-                  <View style={[styles.iconBox, { backgroundColor: '#d1fae5' }]}>
-                    <Text style={{fontSize: 12}}>🎸</Text>
-                  </View>
+                  <View style={[styles.iconBox, { backgroundColor: '#d1fae5' }]}><Text style={{fontSize: 12}}>🎸</Text></View>
                   <Text style={styles.toggleLabel}>¿Es Músico?</Text>
                 </View>
-                <Switch
-                  value={esMusico}
-                  onValueChange={setEsMusico}
-                  trackColor={{ false: '#cbd5e1', true: '#3b82f6' }}
-                  thumbColor="#ffffff"
+                <Controller
+                  control={control}
+                  name="es_musico"
+                  render={({ field: { onChange, value } }) => (
+                    <Switch
+                      value={value}
+                      onValueChange={onChange}
+                      trackColor={{ false: '#cbd5e1', true: '#3b82f6' }}
+                      thumbColor="#ffffff"
+                    />
+                  )}
                 />
               </View>
 
-              {/* LÓGICA CONDICIONAL 1: Etiqueta Polivalente */}
-              {(esCantante && esMusico) && (
+              {/* Lógica Condicional */}
+              {(isCantante && isMusico) && (
                 <View style={styles.badgePolivalente}>
                   <Text style={styles.badgeText}>⭐ Rol asignado: Polivalente</Text>
                 </View>
               )}
 
-              {/* LÓGICA CONDICIONAL 2: Input de Instrumento */}
-              {esMusico && (
+              {isMusico && (
                 <View style={styles.instrumentContainer}>
                   <Text style={styles.label}>¿Qué instrumento toca?</Text>
-                  <TextInput
-                    style={styles.inputInstrument}
-                    placeholder="Ej. Guitarra, Piano, Cajón..."
-                    placeholderTextColor="#94a3b8"
-                    value={instrumento}
-                    onChangeText={setInstrumento}
+                  <Controller
+                    control={control}
+                    name="instrumento"
+                    render={({ field: { onChange, value } }) => (
+                      <TextInput
+                        style={[styles.inputInstrument, errors.instrumento && styles.inputError]}
+                        placeholder="Ej. Guitarra, Piano, Cajón..."
+                        placeholderTextColor="#94a3b8"
+                        value={value}
+                        onChangeText={onChange}
+                      />
+                    )}
                   />
+                  {errors.instrumento && <Text style={styles.errorText}>{errors.instrumento.message}</Text>}
                 </View>
               )}
 
@@ -136,10 +243,11 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
           </View>
 
           <View style={styles.footer}>
-            <TouchableOpacity style={styles.btnCancel} onPress={onClose}>
+            <TouchableOpacity style={styles.btnCancel} onPress={handleCancel}>
               <Text style={styles.btnCancelText}>Cancelar</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.btnSave}>
+            {/* El evento handleSubmit envuelve nuestra función onSubmit */}
+            <TouchableOpacity style={styles.btnSave} onPress={handleSubmit(onSubmit)}>
               <Text style={styles.btnSaveText}>Guardar</Text>
             </TouchableOpacity>
           </View>
@@ -242,6 +350,17 @@ const styles = StyleSheet.create({
     color: '#1e293b',
     fontWeight: '600',
   },
+  inputError: {
+    borderColor: '#ef4444',
+    backgroundColor: '#fef2f2',
+  },
+  errorText: {
+    color: '#ef4444',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+    marginLeft: 4,
+  },
   togglesContainer: {
     backgroundColor: '#f8fafc',
     borderRadius: 12,
@@ -272,19 +391,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#334155',
   },
-  // Nuevos estilos para la lógica condicional
   badgePolivalente: {
-    backgroundColor: '#fef3c7', // ámbar muy claro
-    borderColor: '#fde68a', // borde ámbar
+    backgroundColor: '#fef3c7', 
+    borderColor: '#fde68a', 
     borderWidth: 1,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 8,
     alignItems: 'center',
-    marginTop: -4, // Ajuste sutil para acercarlo a los toggles
+    marginTop: -4,
   },
   badgeText: {
-    color: '#b45309', // texto ámbar oscuro
+    color: '#b45309', 
     fontSize: 11,
     fontWeight: '800',
     textTransform: 'uppercase',

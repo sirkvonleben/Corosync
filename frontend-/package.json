@@ -9,6 +9,7 @@
     "web": "expo start --web"
   },
   "dependencies": {
+    "@hookform/resolvers": "^5.4.0",
     "expo": "~54.0.34",
     "expo-blur": "~15.0.8",
     "expo-status-bar": "~3.0.9",
