@@ -1,5 +1,5 @@
 // frontend-snc/src/screens/Eventos/views/NewEventView.tsx
-
+// verificacion de codigo // SCRUM-48 - verificacion
 import React from 'react';
 import { 
   View, 
