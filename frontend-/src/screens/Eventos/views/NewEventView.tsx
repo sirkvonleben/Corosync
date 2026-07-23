@@ -14,15 +14,16 @@ import {
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { TiempoLiturgico } from '../../../models/types';
+import { TiempoLiturgico, TipoEvento } from '../../../models/types';
 import { useCoroStore } from '../../../store/useCoroStore';
 
-// 1. Definición del Esquema de Validación Estricto con Zod
+// 1. Actualizamos el Esquema Zod para incluir el 'tipo' de evento
 const eventSchema = z.object({
   titulo: z.string().min(4, 'El título debe tener al menos 4 caracteres'),
   fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato inválido. Usa YYYY-MM-DD'),
   hora: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Formato inválido. Usa HH:MM'),
   lugar: z.string().min(3, 'El lugar es obligatorio'),
+  tipo: z.enum(['Misa', 'Ensayo', 'Retiro']), // Nuevo campo validado
   tiempo_liturgico: z.enum([
     'ordinario', 'cuaresma', 'semana_santa', 'pascua', 
     'pentecostes', 'adviento', 'navidad', 'epifania', ''
@@ -32,14 +33,13 @@ const eventSchema = z.object({
 type EventFormData = z.infer<typeof eventSchema>;
 
 export const NewEventView = () => {
-  // 2. Conexión con el estado global (Zustand)
   const addEvent = useCoroStore((state) => state.addEvent);
 
-  // 3. Configuración del formulario
   const { 
     control, 
     handleSubmit, 
     reset,
+    watch,
     formState: { errors } 
   } = useForm<EventFormData>({
     resolver: zodResolver(eventSchema),
@@ -48,6 +48,7 @@ export const NewEventView = () => {
       fecha: '',
       hora: '',
       lugar: 'Parroquia Principal',
+      tipo: 'Misa', // Valor por defecto
       tiempo_liturgico: '',
     },
   });
@@ -61,29 +62,31 @@ export const NewEventView = () => {
     { label: 'Navidad', value: 'navidad' },
   ];
 
-  // 4. Lógica de envío y empaquetado del evento
+  // Helper para pintar el texto del radio button según su color semántico
+  const getSemanticColor = (tipo: string) => {
+    if (tipo === 'Misa') return '#2563eb'; // Azul
+    if (tipo === 'Ensayo') return '#9333ea'; // Púrpura
+    return '#d97706'; // Ámbar
+  };
+
   const onSubmit = (data: EventFormData) => {
-    // Despachamos la información hacia el Store Global
     addEvent({
       titulo: data.titulo,
       fecha: data.fecha,
       hora: data.hora,
       lugar: data.lugar,
-      tipo: 'Misa', // Por defecto 'Misa' hasta que implementemos HU-02
+      tipo: data.tipo,
       tiempo_liturgico: data.tiempo_liturgico ? (data.tiempo_liturgico as TiempoLiturgico) : undefined,
-      convocados: [], // Arreglo vacío por defecto (se llenará en la HU-09)
-      setlist: [],    // Arreglo vacío por defecto
+      convocados: [], 
+      setlist: [],    
     });
 
-    Alert.alert('Éxito', 'El evento litúrgico se agendó correctamente.');
+    Alert.alert('Éxito', 'El evento se agendó correctamente.');
     reset();
-    
-    // Aquí a futuro implementaremos navigation.goBack() para volver al Dashboard
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* HEADER FIJO */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity style={styles.backBtn}>
@@ -108,7 +111,6 @@ export const NewEventView = () => {
             <Text style={styles.cardTitle}>Datos Generales</Text>
           </View>
 
-          {/* Título */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Título del Evento</Text>
             <Controller
@@ -127,7 +129,6 @@ export const NewEventView = () => {
             {errors.titulo && <Text style={styles.errorText}>{errors.titulo.message}</Text>}
           </View>
 
-          {/* Fecha y Hora */}
           <View style={styles.row}>
             <View style={[styles.inputGroup, { flex: 1, marginRight: 12 }]}>
               <Text style={styles.label}>Fecha</Text>
@@ -165,7 +166,6 @@ export const NewEventView = () => {
             </View>
           </View>
 
-          {/* Lugar */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Lugar</Text>
             <Controller
@@ -217,10 +217,42 @@ export const NewEventView = () => {
               )}
             />
           </View>
+
+          {/* NUEVO: Selectores tipo Radio Button (Segmented Control) */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Tipo de Evento</Text>
+            <Controller
+              control={control}
+              name="tipo"
+              render={({ field: { onChange, value } }) => (
+                <View style={styles.segmentedControl}>
+                  {(['Misa', 'Ensayo', 'Retiro'] as TipoEvento[]).map((opcion) => {
+                    const isSelected = value === opcion;
+                    return (
+                      <TouchableOpacity
+                        key={opcion}
+                        onPress={() => onChange(opcion)}
+                        style={[styles.segmentBtn, isSelected && styles.segmentBtnSelected]}
+                      >
+                        <Text 
+                          style={[
+                            styles.segmentBtnText, 
+                            isSelected && { color: getSemanticColor(opcion) }
+                          ]}
+                        >
+                          {opcion}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+            />
+          </View>
+
         </View>
       </ScrollView>
 
-      {/* BOTTOM ACTION BAR */}
       <View style={styles.bottomBar}>
         <TouchableOpacity style={styles.btnCancel} onPress={() => reset()}>
           <Text style={styles.btnCancelText}>Cancelar</Text>
@@ -235,195 +267,60 @@ export const NewEventView = () => {
 };
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  header: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 16,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-    zIndex: 10,
-  },
-  headerLeft: {
+  safeArea: { flex: 1, backgroundColor: '#f8fafc' },
+  header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', zIndex: 10 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center' },
+  backBtnIcon: { fontSize: 20, color: '#475569', fontWeight: 'bold' },
+  headerTitle: { fontSize: 24, fontWeight: '800', color: '#1e293b', letterSpacing: -0.5 },
+  headerSubtitle: { fontSize: 12, fontWeight: '600', color: '#94a3b8' },
+  mainScroll: { flex: 1 },
+  scrollContent: { padding: 20, paddingBottom: 100, gap: 20 },
+  card: { backgroundColor: '#ffffff', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: '#e2e8f0', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f1f5f9', paddingBottom: 12, marginBottom: 16, gap: 8 },
+  cardIcon: { fontSize: 16 },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: '#1e293b' },
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  inputGroup: { marginBottom: 16 },
+  label: { fontSize: 11, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
+  input: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, color: '#1e293b', fontWeight: '600' },
+  inputError: { borderColor: '#ef4444', backgroundColor: '#fef2f2' },
+  errorText: { color: '#ef4444', fontSize: 11, fontWeight: '600', marginTop: 4, marginLeft: 4 },
+  chipsScroll: { flexDirection: 'row', marginTop: 4 },
+  chip: { paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#f1f5f9', borderRadius: 12, marginRight: 10, borderWidth: 1, borderColor: '#e2e8f0' },
+  chipSelected: { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' },
+  chipText: { fontSize: 14, fontWeight: '700', color: '#64748b' },
+  chipTextSelected: { color: '#2563eb' },
+  // Estilos del Segmented Control (Radio Buttons)
+  segmentedControl: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
     backgroundColor: '#f1f5f9',
-    justifyContent: 'center',
-    alignItems: 'center',
+    padding: 4,
+    borderRadius: 12,
+    marginTop: 4,
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: '#475569',
-    fontWeight: 'bold',
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#1e293b',
-    letterSpacing: -0.5,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#94a3b8',
-  },
-  mainScroll: {
+  segmentBtn: {
     flex: 1,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderRadius: 8,
   },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 100,
-    gap: 20,
-  },
-  card: {
+  segmentBtnSelected: {
     backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
-    shadowRadius: 8,
+    shadowRadius: 4,
     elevation: 2,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    paddingBottom: 12,
-    marginBottom: 16,
-    gap: 8,
-  },
-  cardIcon: {
-    fontSize: 16,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1e293b',
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#64748b',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: '#1e293b',
-    fontWeight: '600',
-  },
-  inputError: {
-    borderColor: '#ef4444',
-    backgroundColor: '#fef2f2',
-  },
-  errorText: {
-    color: '#ef4444',
-    fontSize: 11,
-    fontWeight: '600',
-    marginTop: 4,
-    marginLeft: 4,
-  },
-  chipsScroll: {
-    flexDirection: 'row',
-    marginTop: 4,
-  },
-  chip: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#f1f5f9',
-    borderRadius: 12,
-    marginRight: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  chipSelected: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#bfdbfe',
-  },
-  chipText: {
-    fontSize: 14,
+  segmentBtnText: {
+    fontSize: 13,
     fontWeight: '700',
     color: '#64748b',
   },
-  chipTextSelected: {
-    color: '#2563eb',
-  },
-  bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    padding: 16,
-    backgroundColor: '#ffffff',
-    borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
-    gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 10,
-  },
-  btnCancel: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnCancelText: {
-    color: '#475569',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  btnSave: {
-    flex: 2,
-    backgroundColor: '#2563eb',
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#2563eb',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  btnSaveText: {
-    color: '#ffffff',
-    fontWeight: '800',
-    fontSize: 15,
-  },
+  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', padding: 16, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: '#e2e8f0', gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 10 },
+  btnCancel: { flex: 1, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
+  btnCancelText: { color: '#475569', fontWeight: '700', fontSize: 15 },
+  btnSave: { flex: 2, backgroundColor: '#2563eb', borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', shadowColor: '#2563eb', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  btnSaveText: { color: '#ffffff', fontWeight: '800', fontSize: 15 },
 });
