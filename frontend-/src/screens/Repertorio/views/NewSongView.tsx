@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Repertorio/views/NewSongView.tsx
 
-import React, { useState } from 'react';
+import React from 'react';
 import { 
   View, 
   Text, 
@@ -8,18 +8,65 @@ import {
   TouchableOpacity, 
   ScrollView, 
   StyleSheet,
-  SafeAreaView
+  SafeAreaView,
+  Alert
 } from 'react-native';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useCoroStore } from '../../../store/useCoroStore';
+
+// 1. Esquema de Validación con Zod
+const songSchema = z.object({
+  titulo: z.string().min(2, 'El título es obligatorio'),
+  autor: z.string().optional(),
+  tono: z.string().min(1, 'Especifica el tono (Ej. C, Do)'),
+  bpm: z.string().optional(),
+  // Permite que el enlace esté vacío, pero si tiene texto, exige que sea una URL válida
+  enlace: z.union([z.literal(''), z.string().url('Debe ser una URL válida (http://...)')]).optional(),
+  letra: z.string().min(10, 'La letra/acordes no puede estar vacía (mín. 10 caracteres)'),
+});
+
+type SongFormData = z.infer<typeof songSchema>;
 
 export const NewSongView = () => {
-  // Estados locales temporales
-  const [titulo, setTitulo] = useState('');
-  const [autor, setAutor] = useState('');
-  const [tono, setTono] = useState('');
-  const [bpm, setBpm] = useState('');
-  const [enlace, setEnlace] = useState('');
-  // Nuevo estado para la letra
-  const [letra, setLetra] = useState('');
+  // 2. Conexión con la acción del store global de Zustand
+  const addSong = useCoroStore((state) => state.addSong);
+
+  // 3. Configuración de react-hook-form
+  const { 
+    control, 
+    handleSubmit, 
+    reset,
+    formState: { errors } 
+  } = useForm<SongFormData>({
+    resolver: zodResolver(songSchema),
+    defaultValues: {
+      titulo: '',
+      autor: '',
+      tono: '',
+      bpm: '',
+      enlace: '',
+      letra: '',
+    },
+  });
+
+  // 4. Función de Envío
+  const onSubmit = (data: SongFormData) => {
+    addSong({
+      titulo: data.titulo,
+      autor: data.autor,
+      tono: data.tono,
+      bpm: data.bpm,
+      enlace: data.enlace,
+      letra: data.letra,
+    });
+
+    Alert.alert('Éxito', 'La canción se agregó al repertorio correctamente.');
+    reset();
+    
+    // A futuro: navigation.goBack() para volver a la lista de repertorio
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -27,7 +74,7 @@ export const NewSongView = () => {
       {/* HEADER FIJO */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.backBtn}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => reset()}>
             <Text style={styles.backBtnIcon}>←</Text>
           </TouchableOpacity>
           <View>
@@ -37,7 +84,6 @@ export const NewSongView = () => {
         </View>
       </View>
 
-      {/* ÁREA DE SCROLL PRINCIPAL */}
       <ScrollView 
         style={styles.mainScroll} 
         contentContainerStyle={styles.scrollContent}
@@ -53,23 +99,36 @@ export const NewSongView = () => {
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Título de la canción *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ej. Pescador de Hombres"
-              placeholderTextColor="#94a3b8"
-              value={titulo}
-              onChangeText={setTitulo}
+            <Controller
+              control={control}
+              name="titulo"
+              render={({ field: { onChange, value } }) => (
+                <TextInput
+                  style={[styles.input, errors.titulo && styles.inputError]}
+                  placeholder="Ej. Pescador de Hombres"
+                  placeholderTextColor="#94a3b8"
+                  value={value}
+                  onChangeText={onChange}
+                />
+              )}
             />
+            {errors.titulo && <Text style={styles.errorText}>{errors.titulo.message}</Text>}
           </View>
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Autor / Compositor</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ej. Cesáreo Gabaráin"
-              placeholderTextColor="#94a3b8"
-              value={autor}
-              onChangeText={setAutor}
+            <Controller
+              control={control}
+              name="autor"
+              render={({ field: { onChange, value } }) => (
+                <TextInput
+                  style={styles.input}
+                  placeholder="Ej. Cesáreo Gabaráin"
+                  placeholderTextColor="#94a3b8"
+                  value={value}
+                  onChangeText={onChange}
+                />
+              )}
             />
           </View>
         </View>
@@ -84,38 +143,59 @@ export const NewSongView = () => {
           <View style={styles.row}>
             <View style={[styles.inputGroup, { flex: 1, marginRight: 12 }]}>
               <Text style={styles.label}>Tono Original *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Ej. Do Mayor, C"
-                placeholderTextColor="#94a3b8"
-                value={tono}
-                onChangeText={setTono}
+              <Controller
+                control={control}
+                name="tono"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    style={[styles.input, errors.tono && styles.inputError]}
+                    placeholder="Ej. Do Mayor, C"
+                    placeholderTextColor="#94a3b8"
+                    value={value}
+                    onChangeText={onChange}
+                  />
+                )}
               />
+              {errors.tono && <Text style={styles.errorText}>{errors.tono.message}</Text>}
             </View>
+
             <View style={[styles.inputGroup, { flex: 1 }]}>
               <Text style={styles.label}>Tempo (BPM)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Ej. 80"
-                placeholderTextColor="#94a3b8"
-                keyboardType="numeric"
-                value={bpm}
-                onChangeText={setBpm}
+              <Controller
+                control={control}
+                name="bpm"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Ej. 80"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="numeric"
+                    value={value}
+                    onChangeText={onChange}
+                  />
+                )}
               />
             </View>
           </View>
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Enlace de Referencia (Audio)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="YouTube, Spotify, etc."
-              placeholderTextColor="#94a3b8"
-              keyboardType="url"
-              autoCapitalize="none"
-              value={enlace}
-              onChangeText={setEnlace}
+            <Controller
+              control={control}
+              name="enlace"
+              render={({ field: { onChange, value } }) => (
+                <TextInput
+                  style={[styles.input, errors.enlace && styles.inputError]}
+                  placeholder="YouTube, Spotify, etc."
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="url"
+                  autoCapitalize="none"
+                  value={value}
+                  onChangeText={onChange}
+                />
+              )}
             />
+            {errors.enlace && <Text style={styles.errorText}>{errors.enlace.message}</Text>}
           </View>
         </View>
 
@@ -123,7 +203,7 @@ export const NewSongView = () => {
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardIcon}>📝</Text>
-            <Text style={styles.cardTitle}>Letra y Acordes</Text>
+            <Text style={styles.cardTitle}>Letra y Acordes *</Text>
           </View>
           
           <Text style={styles.helperText}>
@@ -131,16 +211,23 @@ export const NewSongView = () => {
           </Text>
 
           <View style={styles.inputGroup}>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              placeholder="Introduce la letra completa aquí..."
-              placeholderTextColor="#94a3b8"
-              multiline={true}
-              numberOfLines={10}
-              textAlignVertical="top" // Mantiene el cursor arriba en Android
-              value={letra}
-              onChangeText={setLetra}
+            <Controller
+              control={control}
+              name="letra"
+              render={({ field: { onChange, value } }) => (
+                <TextInput
+                  style={[styles.input, styles.textArea, errors.letra && styles.inputError]}
+                  placeholder="Introduce la letra completa aquí..."
+                  placeholderTextColor="#94a3b8"
+                  multiline={true}
+                  numberOfLines={10}
+                  textAlignVertical="top"
+                  value={value}
+                  onChangeText={onChange}
+                />
+              )}
             />
+            {errors.letra && <Text style={styles.errorText}>{errors.letra.message}</Text>}
           </View>
         </View>
 
@@ -148,11 +235,12 @@ export const NewSongView = () => {
 
       {/* BOTTOM ACTION BAR */}
       <View style={styles.bottomBar}>
-        <TouchableOpacity style={styles.btnCancel}>
+        <TouchableOpacity style={styles.btnCancel} onPress={() => reset()}>
           <Text style={styles.btnCancelText}>Cancelar</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.btnSave}>
+        {/* handleSubmit envuelve a nuestra función onSubmit */}
+        <TouchableOpacity style={styles.btnSave} onPress={handleSubmit(onSubmit)}>
           <Text style={styles.btnSaveText}>✓ Guardar Canción</Text>
         </TouchableOpacity>
       </View>
@@ -272,9 +360,20 @@ const styles = StyleSheet.create({
     color: '#1e293b',
     fontWeight: '600',
   },
+  inputError: {
+    borderColor: '#ef4444',
+    backgroundColor: '#fef2f2',
+  },
+  errorText: {
+    color: '#ef4444',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+    marginLeft: 4,
+  },
   textArea: {
     minHeight: 200,
-    paddingTop: 16, // Asegura un margen superior interno agradable en iOS
+    paddingTop: 16,
   },
   bottomBar: {
     position: 'absolute',
