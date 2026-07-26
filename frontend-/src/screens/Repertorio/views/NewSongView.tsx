@@ -12,12 +12,14 @@ import {
 } from 'react-native';
 
 export const NewSongView = () => {
-  // Estados locales temporales (Se reemplazarán en la Sub-tarea de Integración)
+  // Estados locales temporales
   const [titulo, setTitulo] = useState('');
   const [autor, setAutor] = useState('');
   const [tono, setTono] = useState('');
   const [bpm, setBpm] = useState('');
   const [enlace, setEnlace] = useState('');
+  // Nuevo estado para la letra
+  const [letra, setLetra] = useState('');
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -117,7 +119,30 @@ export const NewSongView = () => {
           </View>
         </View>
 
-        {/* ESPACIO RESERVADO PARA LA LETRA (SCRUM-54) */}
+        {/* TARJETA 3: Letra y Acordes */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardIcon}>📝</Text>
+            <Text style={styles.cardTitle}>Letra y Acordes</Text>
+          </View>
+          
+          <Text style={styles.helperText}>
+            Escribe o pega la letra de la canción. Para añadir acordes, envuélvelos en corchetes justo antes de la sílaba correspondiente. Ej: Tú has [C]venido a la o[G]rilla.
+          </Text>
+
+          <View style={styles.inputGroup}>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="Introduce la letra completa aquí..."
+              placeholderTextColor="#94a3b8"
+              multiline={true}
+              numberOfLines={10}
+              textAlignVertical="top" // Mantiene el cursor arriba en Android
+              value={letra}
+              onChangeText={setLetra}
+            />
+          </View>
+        </View>
 
       </ScrollView>
 
@@ -183,7 +208,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 100, // Espacio extra para el Bottom Bar
+    paddingBottom: 100,
     gap: 20,
   },
   card: {
@@ -230,6 +255,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 8,
   },
+  helperText: {
+    fontSize: 12,
+    color: '#64748b',
+    marginBottom: 16,
+    lineHeight: 18,
+  },
   input: {
     backgroundColor: '#f8fafc',
     borderWidth: 1,
@@ -240,6 +271,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#1e293b',
     fontWeight: '600',
+  },
+  textArea: {
+    minHeight: 200,
+    paddingTop: 16, // Asegura un margen superior interno agradable en iOS
   },
   bottomBar: {
     position: 'absolute',
