@@ -47,3 +47,13 @@ export interface CoroEvent {
   convocados: string[]; // Array de IDs de los usuarios (Users)
   setlist: string[]; // Array de IDs de las canciones (Songs)
 }
+
+export interface Song {
+  id: string;
+  titulo: string;
+  autor?: string;
+  tono: string; // Ej. "Do Mayor", "C", "G"
+  bpm?: string; // Tempo (Beats per minute)
+  enlace?: string; // URL de YouTube o Spotify
+  letra: string; // Contendrá la letra y los acordes en formato [Acorde]
+}

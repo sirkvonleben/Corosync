@@ -1,7 +1,7 @@
 // frontend-snc/src/store/useCoroStore.ts
 
 import { create } from 'zustand';
-import { User, CoroEvent } from '../models/types';
+import { User, CoroEvent, Song } from '../models/types';
 
 interface CoroState {
   // Estado de Usuarios
@@ -11,6 +11,12 @@ interface CoroState {
   // Estado de Eventos
   events: CoroEvent[];
   addEvent: (event: Omit<CoroEvent, 'id'>) => void;
+
+// NUEVO: Estado de Repertorio Musical
+  songs: Song[];
+  addSong: (song: Omit<Song, 'id'>) => void;
+
+
 }
 
 // Mocks de Usuarios (El que ya teníamos)
@@ -61,6 +67,17 @@ const mockEvents: CoroEvent[] = [
     setlist: [],
   }
 ];
+const mockSongs: Song[] = [
+  {
+    id: 'sng-1',
+    titulo: 'Pescador de Hombres',
+    autor: 'Cesáreo Gabaráin',
+    tono: 'C',
+    bpm: '80',
+    enlace: 'https://youtube.com/watch?v=ejemplo',
+    letra: 'Tú has [C]venido a la o[G]rilla,\nno has bus[Am]cado ni a sabios ni a [Em]ricos,\ntan [F]sólo quieres que [C]yo te si[G]ga.\n\nSe[C]ñor, me has mi[G]rado a los o[Am]jos,\nsonri[F]endo has [C]dicho mi nom[G]bre.',
+  }
+];
 
 export const useCoroStore = create<CoroState>((set) => ({
   // --- Módulo Usuarios ---
@@ -76,6 +93,14 @@ export const useCoroStore = create<CoroState>((set) => ({
   addEvent: (eventData) => {
     set((state) => ({
       events: [...state.events, { ...eventData, id: `evt-${Date.now()}` }],
+    }));
+  },
+
+  // --- NUEVO: Módulo Repertorio ---
+  songs: mockSongs,
+  addSong: (songData) => {
+    set((state) => ({
+      songs: [...state.songs, { ...songData, id: `sng-${Date.now()}` }],
     }));
   },
 }));
