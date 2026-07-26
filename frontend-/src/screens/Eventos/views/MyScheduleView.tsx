@@ -7,10 +7,11 @@ import {
   TouchableOpacity, 
   StyleSheet,
   SafeAreaView,
-  ScrollView
+  FlatList
 } from 'react-native';
 import { Calendar, LocaleConfig } from 'react-native-calendars';
 import { useCoroStore } from '../../../store/useCoroStore';
+import { CoroEvent } from '../../../models/types'; // Asegúrate de importar la interfaz
 
 // Configuración del idioma del calendario a Español
 LocaleConfig.locales['es'] = {
@@ -26,33 +27,23 @@ LocaleConfig.locales['es'] = {
 LocaleConfig.defaultLocale = 'es';
 
 export const MyScheduleView = () => {
-  // Estado local para manejar qué día está seleccionado en la UI
   const [selectedDate, setSelectedDate] = useState('');
   
-  // 1. Extraemos TODOS los eventos de la agenda global
   const allEvents = useCoroStore((state) => state.events);
-
-  // 2. SIMULACIÓN DE AUTH: Fingimos que Valeria ("usr-1") inició sesión en la app
   const loggedUserId = 'usr-1';
 
-  // 3. LÓGICA DE FILTRADO (Sub-tarea 2)
-  // Utilizamos useMemo para que este cálculo solo se ejecute si cambian los eventos globales, optimizando el rendimiento
+  // 1. Filtrado para el Mapa del Calendario
   const { userEvents, markedDatesMap } = useMemo(() => {
-    
-    // a) Filtramos para obtener SOLO los eventos donde Valeria está convocada
     const filteredEvents = allEvents.filter((evento) => 
       evento.convocados.includes(loggedUserId)
     );
 
-    // b) Construimos el objeto de "días marcados" que requiere react-native-calendars
-    // Formato requerido: { '2026-07-28': { marked: true, dotColor: 'red' }, ... }
     const datesMap: any = {};
     
     filteredEvents.forEach((evento) => {
-      // Determinamos el color del punto según el tipo de evento
-      let eventColor = '#2563eb'; // Misa (Azul) por defecto
-      if (evento.tipo === 'Ensayo') eventColor = '#a855f7'; // Púrpura
-      if (evento.tipo === 'Retiro') eventColor = '#d97706'; // Ámbar
+      let eventColor = '#2563eb'; 
+      if (evento.tipo === 'Ensayo') eventColor = '#a855f7'; 
+      if (evento.tipo === 'Retiro') eventColor = '#d97706'; 
 
       datesMap[evento.fecha] = {
         marked: true,
@@ -63,32 +54,124 @@ export const MyScheduleView = () => {
     return { userEvents: filteredEvents, markedDatesMap: datesMap };
   }, [allEvents]);
 
-  // 4. Combinamos los días con eventos (puntos) + el día actualmente seleccionado (fondo azul)
+  // 2. Filtrado dinámico para la FlatList: Solo eventos del día seleccionado
+  const eventsForSelectedDate = useMemo(() => {
+    if (!selectedDate) return [];
+    return userEvents.filter((evento) => evento.fecha === selectedDate);
+  }, [selectedDate, userEvents]);
+
   const finalMarkedDates = {
-    ...markedDatesMap, // Desplegamos los días que tienen ensayos/misas
-    ...(selectedDate && { // Y si tocamos un día, le sobreescribimos el estilo de "seleccionado"
+    ...markedDatesMap, 
+    ...(selectedDate && { 
       [selectedDate]: {
-        ...markedDatesMap[selectedDate], // Mantenemos el punto si lo tenía
+        ...markedDatesMap[selectedDate], 
         selected: true,
         selectedColor: '#2563eb',
       }
     })
   };
 
-  // Formateador de fecha para el título de la sección inferior
   const getSelectedDateLabel = () => {
     if (!selectedDate) return 'Selecciona una fecha';
     const date = new Date(selectedDate);
-    // Ajuste de zona horaria para evitar que salga el día anterior
     date.setMinutes(date.getMinutes() + date.getTimezoneOffset());
     return date.toLocaleDateString('es-ES', { 
       weekday: 'long', day: 'numeric', month: 'long' 
     });
   };
 
+  // Helper semántico para colores e iconos de la tarjeta
+  const getSemanticStyle = (tipo: string) => {
+    switch (tipo) {
+      case 'Misa': return { border: '#3b82f6', bgBadge: '#eff6ff', textBadge: '#2563eb', icon: '⛪' };
+      case 'Ensayo': return { border: '#a855f7', bgBadge: '#faf5ff', textBadge: '#9333ea', icon: '🎤' };
+      default: return { border: '#f59e0b', bgBadge: '#fffbeb', textBadge: '#d97706', icon: '🎸' };
+    }
+  };
+
+  // --- COMPONENTES DE LA LISTA VIRTUALIZADA ---
+
+  // Cabecera (Se desplaza con la lista)
+  const renderHeader = () => (
+    <View style={styles.scrollContent}>
+      <View style={styles.calendarContainer}>
+        <Calendar
+          current={new Date().toISOString().split('T')[0]}
+          onDayPress={(day: any) => setSelectedDate(day.dateString)}
+          markedDates={finalMarkedDates}
+          theme={{
+            backgroundColor: '#ffffff',
+            calendarBackground: '#ffffff',
+            textSectionTitleColor: '#64748b',
+            selectedDayBackgroundColor: '#2563eb',
+            selectedDayTextColor: '#ffffff',
+            todayTextColor: '#2563eb',
+            dayTextColor: '#1e293b',
+            textDisabledColor: '#cbd5e1',
+            dotColor: '#2563eb',
+            selectedDotColor: '#ffffff',
+            arrowColor: '#2563eb',
+            monthTextColor: '#1e293b',
+            textDayFontWeight: '500',
+            textMonthFontWeight: 'bold',
+            textDayHeaderFontWeight: '600',
+            textDayFontSize: 15,
+            textMonthFontSize: 18,
+            textDayHeaderFontSize: 13
+          }}
+        />
+      </View>
+
+      <Text style={styles.agendaTitle}>
+        Agenda del {selectedDate ? getSelectedDateLabel() : 'día'}
+      </Text>
+    </View>
+  );
+
+  // Estado Vacío
+  const renderEmptyState = () => (
+    <View style={styles.emptyStateWrapper}>
+      <View style={styles.emptyState}>
+        <Text style={styles.emptyStateIcon}>📅</Text>
+        <Text style={styles.emptyStateText}>
+          {selectedDate 
+            ? 'No tienes eventos programados para este día.' 
+            : 'Toca un día en el calendario para ver tus eventos.'}
+        </Text>
+      </View>
+    </View>
+  );
+
+  // Tarjeta de Evento
+  const renderEventItem = ({ item }: { item: CoroEvent }) => {
+    const semantica = getSemanticStyle(item.tipo);
+    
+    return (
+      <View style={styles.eventCard}>
+        <View style={[styles.cardLeftBorder, { backgroundColor: semantica.border }]} />
+        
+        <View style={styles.cardHeader}>
+          <View style={[styles.typeBadge, { backgroundColor: semantica.bgBadge }]}>
+            <Text style={[styles.typeBadgeText, { color: semantica.textBadge }]}>
+              {item.tipo.toUpperCase()}
+            </Text>
+          </View>
+          <Text style={styles.timeText}>🕒 {item.hora}</Text>
+        </View>
+
+        <Text style={styles.eventTitle}>{item.titulo}</Text>
+        
+        <View style={styles.locationContainer}>
+          <Text style={styles.locationIcon}>📍</Text>
+          <Text style={styles.locationText}>{item.lugar}</Text>
+        </View>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* HEADER FIJO */}
+      {/* HEADER FIJO (Fuera del Scroll/FlatList para que nunca desaparezca) */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity style={styles.backBtn}>
@@ -101,65 +184,16 @@ export const MyScheduleView = () => {
         </View>
       </View>
 
-      <ScrollView 
-        style={styles.mainScroll} 
-        contentContainerStyle={styles.scrollContent}
+      {/* LISTA VIRTUALIZADA (Integra el calendario y los resultados) */}
+      <FlatList
+        data={eventsForSelectedDate}
+        keyExtractor={(item) => item.id}
+        renderItem={renderEventItem}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={renderEmptyState}
+        contentContainerStyle={styles.flatListContent}
         showsVerticalScrollIndicator={false}
-      >
-        
-        {/* CONTENEDOR DEL CALENDARIO INTERACTIVO */}
-        <View style={styles.calendarContainer}>
-          <Calendar
-            // Fecha inicial (se abrirá en el mes actual)
-            current={new Date().toISOString().split('T')[0]}
-            // Manejador del evento al presionar un día
-            onDayPress={(day: any) => {
-              setSelectedDate(day.dateString);
-            }}
-            // 5. Inyectamos nuestro mapa de fechas calculado lógicamente
-            markedDates={finalMarkedDates}
-            // Estilos personalizados para combinar con nuestra UI
-            theme={{
-              backgroundColor: '#ffffff',
-              calendarBackground: '#ffffff',
-              textSectionTitleColor: '#64748b',
-              selectedDayBackgroundColor: '#2563eb',
-              selectedDayTextColor: '#ffffff',
-              todayTextColor: '#2563eb',
-              dayTextColor: '#1e293b',
-              textDisabledColor: '#cbd5e1',
-              dotColor: '#2563eb',
-              selectedDotColor: '#ffffff',
-              arrowColor: '#2563eb',
-              monthTextColor: '#1e293b',
-              textDayFontWeight: '500',
-              textMonthFontWeight: 'bold',
-              textDayHeaderFontWeight: '600',
-              textDayFontSize: 15,
-              textMonthFontSize: 18,
-              textDayHeaderFontSize: 13
-            }}
-          />
-        </View>
-
-        {/* SECCIÓN DE RESULTADOS */}
-        <View style={styles.agendaSection}>
-          <Text style={styles.agendaTitle}>
-            Agenda del {selectedDate ? getSelectedDateLabel() : 'día'}
-          </Text>
-          
-          {/* Skeleton / Placeholder vacío temporal */}
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyStateIcon}>📅</Text>
-            <Text style={styles.emptyStateText}>
-              {selectedDate 
-                ? 'No tienes eventos programados para este día.' 
-                : 'Toca un día en el calendario para ver tus eventos.'}
-            </Text>
-          </View>
-        </View>
-
-      </ScrollView>
+      />
     </SafeAreaView>
   );
 };
@@ -207,12 +241,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#94a3b8',
   },
-  mainScroll: {
-    flex: 1,
+  flatListContent: {
+    paddingBottom: 40,
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 40,
   },
   calendarContainer: {
     backgroundColor: '#ffffff',
@@ -228,15 +261,15 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     marginBottom: 24,
   },
-  agendaSection: {
-    paddingHorizontal: 4,
-  },
   agendaTitle: {
     fontSize: 18,
     fontWeight: 'bold',
     color: '#1e293b',
-    marginBottom: 16,
+    marginBottom: 8, // Reducido ligeramente para ajustarse mejor a las tarjetas
     textTransform: 'capitalize',
+  },
+  emptyStateWrapper: {
+    paddingHorizontal: 20,
   },
   emptyState: {
     backgroundColor: '#ffffff',
@@ -259,4 +292,68 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '500',
   },
+  // Nuevos estilos para las tarjetas dinámicas
+  eventCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    marginHorizontal: 20, // Margen lateral para que coincida con el padding
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  cardLeftBorder: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 6,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  typeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  typeBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  timeText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1e293b',
+  },
+  eventTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#1e293b',
+    marginBottom: 8,
+  },
+  locationContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  locationIcon: {
+    fontSize: 12,
+  },
+  locationText: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '500',
+  }
 });
