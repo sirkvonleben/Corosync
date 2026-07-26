@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Cronograma/views/MyScheduleView.tsx
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   View, 
   Text, 
@@ -10,6 +10,7 @@ import {
   ScrollView
 } from 'react-native';
 import { Calendar, LocaleConfig } from 'react-native-calendars';
+import { useCoroStore } from '../../../store/useCoroStore';
 
 // Configuración del idioma del calendario a Español
 LocaleConfig.locales['es'] = {
@@ -27,6 +28,52 @@ LocaleConfig.defaultLocale = 'es';
 export const MyScheduleView = () => {
   // Estado local para manejar qué día está seleccionado en la UI
   const [selectedDate, setSelectedDate] = useState('');
+  
+  // 1. Extraemos TODOS los eventos de la agenda global
+  const allEvents = useCoroStore((state) => state.events);
+
+  // 2. SIMULACIÓN DE AUTH: Fingimos que Valeria ("usr-1") inició sesión en la app
+  const loggedUserId = 'usr-1';
+
+  // 3. LÓGICA DE FILTRADO (Sub-tarea 2)
+  // Utilizamos useMemo para que este cálculo solo se ejecute si cambian los eventos globales, optimizando el rendimiento
+  const { userEvents, markedDatesMap } = useMemo(() => {
+    
+    // a) Filtramos para obtener SOLO los eventos donde Valeria está convocada
+    const filteredEvents = allEvents.filter((evento) => 
+      evento.convocados.includes(loggedUserId)
+    );
+
+    // b) Construimos el objeto de "días marcados" que requiere react-native-calendars
+    // Formato requerido: { '2026-07-28': { marked: true, dotColor: 'red' }, ... }
+    const datesMap: any = {};
+    
+    filteredEvents.forEach((evento) => {
+      // Determinamos el color del punto según el tipo de evento
+      let eventColor = '#2563eb'; // Misa (Azul) por defecto
+      if (evento.tipo === 'Ensayo') eventColor = '#a855f7'; // Púrpura
+      if (evento.tipo === 'Retiro') eventColor = '#d97706'; // Ámbar
+
+      datesMap[evento.fecha] = {
+        marked: true,
+        dotColor: eventColor,
+      };
+    });
+
+    return { userEvents: filteredEvents, markedDatesMap: datesMap };
+  }, [allEvents]);
+
+  // 4. Combinamos los días con eventos (puntos) + el día actualmente seleccionado (fondo azul)
+  const finalMarkedDates = {
+    ...markedDatesMap, // Desplegamos los días que tienen ensayos/misas
+    ...(selectedDate && { // Y si tocamos un día, le sobreescribimos el estilo de "seleccionado"
+      [selectedDate]: {
+        ...markedDatesMap[selectedDate], // Mantenemos el punto si lo tenía
+        selected: true,
+        selectedColor: '#2563eb',
+      }
+    })
+  };
 
   // Formateador de fecha para el título de la sección inferior
   const getSelectedDateLabel = () => {
@@ -69,10 +116,8 @@ export const MyScheduleView = () => {
             onDayPress={(day: any) => {
               setSelectedDate(day.dateString);
             }}
-            // Marcar el día seleccionado visualmente
-            markedDates={{
-              [selectedDate]: { selected: true, disableTouchEvent: true, selectedColor: '#2563eb' }
-            }}
+            // 5. Inyectamos nuestro mapa de fechas calculado lógicamente
+            markedDates={finalMarkedDates}
             // Estilos personalizados para combinar con nuestra UI
             theme={{
               backgroundColor: '#ffffff',
@@ -97,7 +142,7 @@ export const MyScheduleView = () => {
           />
         </View>
 
-        {/* SECCIÓN DE RESULTADOS (Se llenará en las siguientes subtareas) */}
+        {/* SECCIÓN DE RESULTADOS */}
         <View style={styles.agendaSection}>
           <Text style={styles.agendaTitle}>
             Agenda del {selectedDate ? getSelectedDateLabel() : 'día'}
