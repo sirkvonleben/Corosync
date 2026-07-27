@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx
 
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   View, 
   Text, 
@@ -9,26 +9,25 @@ import {
   StyleSheet,
   SafeAreaView,
   Linking,
-  Alert
+  Alert,
+  Switch // <-- 1. Importamos el componente nativo Switch
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useCoroStore } from '../../../store/useCoroStore';
 
 export const SongDetailView = () => {
-  // 1. Inicializamos los hooks de navegación
   const route = useRoute();
   const navigation = useNavigation();
 
-  // 2. Extraemos el ID que pasamos por parámetros desde la pantalla anterior
-  // Usamos un tipado rápido para evitar errores de TypeScript
+  // 2. Estado local para controlar el Toggle (SCRUM-60 preparado)
+  const [showChords, setShowChords] = useState(true);
+
   const { songId } = (route.params as { songId?: string }) || {};
 
-  // 3. Buscamos la canción específica en el estado global de Zustand
   const song = useCoroStore((state) => 
     state.songs.find((s) => s.id === songId)
   );
 
-  // 4. Lógica de Enlace
   const handleOpenLink = async () => {
     if (!song?.enlace) return;
     try {
@@ -43,7 +42,6 @@ export const SongDetailView = () => {
     }
   };
 
-  // --- PARSEADOR DE ACORDES (Regex) ---
   const renderLyricsWithChords = (rawText: string) => {
     const lines = rawText.split('\n');
     
@@ -83,7 +81,6 @@ export const SongDetailView = () => {
     });
   };
 
-  // 5. Manejo de estado vacío (Por si falla la carga o el ID no existe)
   if (!song) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -104,7 +101,6 @@ export const SongDetailView = () => {
   return (
     <SafeAreaView style={styles.safeArea}>
       
-      {/* NAVEGACIÓN SUPERIOR */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
@@ -127,7 +123,6 @@ export const SongDetailView = () => {
         showsVerticalScrollIndicator={false}
       >
         
-        {/* CABECERA PREMIUM DE METADATOS */}
         <View style={styles.metaCard}>
           <View style={styles.metaRow}>
             <View style={styles.metaBlock}>
@@ -161,9 +156,23 @@ export const SongDetailView = () => {
           ) : null}
         </View>
 
-        {/* ÁREA DE LETRA Y ACORDES */}
         <View style={styles.lyricsContainer}>
-          <Text style={styles.lyricsTitle}>Letra y Acordes</Text>
+          {/* 3. NUEVO BLOQUE: Toggle de Modo Lectura */}
+          <View style={styles.toggleHeader}>
+            <Text style={styles.lyricsTitle}>Letra y Acordes</Text>
+            <View style={styles.switchWrapper}>
+              <Text style={styles.switchLabel}>
+                {showChords ? '🎸 Modo Músico' : '🎤 Modo Cantante'}
+              </Text>
+              <Switch
+                value={showChords}
+                onValueChange={setShowChords}
+                trackColor={{ false: '#e2e8f0', true: '#bfdbfe' }}
+                thumbColor={showChords ? '#2563eb' : '#94a3b8'}
+              />
+            </View>
+          </View>
+
           <View style={styles.lyricsSheet}>
             {renderLyricsWithChords(song.letra)}
           </View>
@@ -300,12 +309,28 @@ const styles = StyleSheet.create({
   lyricsContainer: {
     flex: 1,
   },
+  // 4. NUEVOS ESTILOS PARA EL TOGGLE
+  toggleHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  switchWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  switchLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748b',
+  },
   lyricsTitle: {
     fontSize: 16,
     fontWeight: '800',
     color: '#1e293b',
-    marginBottom: 12,
-    paddingHorizontal: 4,
   },
   lyricsSheet: {
     backgroundColor: '#ffffff',
@@ -337,7 +362,6 @@ const styles = StyleSheet.create({
     color: '#475569',
     fontWeight: '500',
   },
-  // Estilos para el estado de error (Canción no encontrada)
   errorContainer: {
     flex: 1,
     justifyContent: 'center',
