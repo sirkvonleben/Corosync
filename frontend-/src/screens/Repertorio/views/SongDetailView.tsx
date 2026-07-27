@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx
 
-import React, { useState, useRef } from 'react'; // <-- NUEVO: Importamos useRef
+import React, { useState, useRef, useEffect } from 'react'; // <-- IMPORTAMOS useEffect
 import { 
   View, 
   Text, 
@@ -10,7 +10,9 @@ import {
   SafeAreaView,
   Linking,
   Alert,
-  Switch
+  Switch,
+  NativeSyntheticEvent, // <-- Tipado para el evento de scroll
+  NativeScrollEvent
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import Slider from '@react-native-community/slider';
@@ -20,8 +22,10 @@ export const SongDetailView = () => {
   const route = useRoute();
   const navigation = useNavigation();
 
-  // <-- NUEVO: Creamos la referencia para manipular el scroll programáticamente
   const scrollViewRef = useRef<ScrollView>(null);
+  
+  // <-- NUEVO: Referencia para guardar la posición Y exacta del scroll
+  const scrollY = useRef(0);
 
   // Estados existentes
   const [showChords, setShowChords] = useState(true);
@@ -35,6 +39,41 @@ export const SongDetailView = () => {
   const song = useCoroStore((state) => 
     state.songs.find((s) => s.id === songId)
   );
+
+  // <-- NUEVO: LÓGICA DEL MOTOR DE AUTO-SCROLL (SCRUM-67) -->
+  useEffect(() => {
+    let intervalId: ReturnType<typeof setInterval>;
+
+    if (isPlaying) {
+      // Usamos un intervalo rápido (30ms) para que el movimiento se vea fluido
+      intervalId = setInterval(() => {
+        // Multiplicamos la velocidad por un factor pequeño para que sea controlable
+        scrollY.current += scrollSpeed * 0.5; 
+        
+        scrollViewRef.current?.scrollTo({
+          y: scrollY.current,
+          animated: false, // false es vital para evitar conflictos de animación
+        });
+      }, 30); 
+    }
+
+    // Función de limpieza: detiene el motor si pausamos o desmontamos la pantalla
+    return () => {
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [isPlaying, scrollSpeed]);
+
+  // <-- NUEVO: Sincroniza el scroll manual del usuario con nuestro motor
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollY.current = event.nativeEvent.contentOffset.y;
+  };
+
+  // <-- NUEVO: Función para detener por completo y volver al inicio
+  const handleStop = () => {
+    setIsPlaying(false);
+    scrollY.current = 0;
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true }); 
+  };
 
   const handleOpenLink = async () => {
     if (!song?.enlace) return;
@@ -130,10 +169,13 @@ export const SongDetailView = () => {
       </View>
 
       <ScrollView 
-        ref={scrollViewRef} // <-- NUEVO: Conectamos la referencia al componente ScrollView
+        ref={scrollViewRef} 
         style={styles.mainScroll} 
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        // <-- NUEVO: Escuchamos el scroll manual del usuario
+        onScroll={handleScroll}
+        scrollEventThrottle={16} // Frecuencia de actualización en iOS (16ms = ~60fps)
       >
         
         <View style={styles.metaCard}>
@@ -206,7 +248,7 @@ export const SongDetailView = () => {
 
           <TouchableOpacity 
             style={styles.controlBtn} 
-            onPress={() => setIsPlaying(false)}
+            onPress={handleStop} // <-- NUEVO: Conectamos la función de detener
             activeOpacity={0.7}
           >
             <Text style={styles.controlIcon}>⏹</Text>
