@@ -1,4 +1,4 @@
-// frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx
+// frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx 59 y 60
 
 import React, { useState } from 'react';
 import { 
