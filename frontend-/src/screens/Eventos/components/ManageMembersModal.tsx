@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Eventos/components/ManageMembersModal.tsx
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   View, 
   Text, 
@@ -8,25 +8,26 @@ import {
   StyleSheet,
   Modal,
   FlatList,
-  SafeAreaView
+  SafeAreaView,
+  TextInput,
+  ScrollView
 } from 'react-native';
 import { useCoroStore } from '../../../store/useCoroStore';
-import { User } from '../../../models/types';
+import { User } from '../../../models/types'; 
 
 interface ManageMembersModalProps {
   visible: boolean;
   onClose: () => void;
-  // eventId: string; // Lo usaremos en la Sub-tarea de Integración
 }
 
 export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps) => {
-  // 1. Extraemos la lista global de usuarios desde Zustand
   const allUsers = useCoroStore((state) => state.users);
-
-  // 2. Estado local temporal para manejar los Checkboxes (IDs de usuarios seleccionados)
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // 3. Función para alternar el checkbox
+  // 1. Nuevos estados para el Buscador y los Filtros
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState('Todos');
+
   const toggleUserSelection = (userId: string) => {
     if (selectedIds.includes(userId)) {
       setSelectedIds(selectedIds.filter(id => id !== userId));
@@ -35,7 +36,6 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
     }
   };
 
-  // Helper para asignar un icono visual según el rol (Músico, Cantante, Polivalente)
   const getRoleIcon = (role?: string) => {
     switch (role?.toLowerCase()) {
       case 'músico': return '🎸';
@@ -45,9 +45,28 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
     }
   };
 
-  // 4. Renderizado individual de cada integrante en la FlatList
+  // 2. LÓGICA DE FILTRADO (Búsqueda + Chips combinados)
+  const filteredUsers = useMemo(() => {
+    return allUsers.filter((user) => {
+      // a) Filtro por texto
+      const fullName = `${user.nombre} ${user.apellido}`.toLowerCase();
+      const matchesSearch = fullName.includes(searchQuery.toLowerCase());
+
+      // b) Filtro por Chip de Rol (Aprovechamos tu tipo "rol_calculado")
+      let matchesFilter = true;
+      if (activeFilter !== 'Todos') {
+        // Leemos 'rol_calculado' como prioridad, si no existe usamos 'rol' antiguo
+        const userRole = user.rol_calculado || user.rol || '';
+        matchesFilter = userRole.toLowerCase() === activeFilter.toLowerCase();
+      }
+
+      return matchesSearch && matchesFilter;
+    });
+  }, [allUsers, searchQuery, activeFilter]);
+
   const renderUserItem = ({ item }: { item: User }) => {
     const isSelected = selectedIds.includes(item.id);
+    const displayRole = item.rol_calculado || item.rol || 'Integrante';
 
     return (
       <TouchableOpacity 
@@ -57,21 +76,23 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
       >
         <View style={styles.userInfo}>
           <View style={styles.avatarPlaceholder}>
-            <Text style={styles.avatarText}>{getRoleIcon(item.rol)}</Text>
+            <Text style={styles.avatarText}>{getRoleIcon(displayRole)}</Text>
           </View>
           <View>
             <Text style={styles.userName}>{item.nombre} {item.apellido}</Text>
-            <Text style={styles.userRole}>{item.rol || 'Integrante'}</Text>
+            <Text style={styles.userRole}>{displayRole}</Text>
           </View>
         </View>
 
-        {/* Custom Checkbox Nativo */}
         <View style={[styles.checkbox, isSelected && styles.checkboxActive]}>
           {isSelected && <Text style={styles.checkIcon}>✓</Text>}
         </View>
       </TouchableOpacity>
     );
   };
+
+  // Array de opciones para los chips de filtrado rápido
+  const filterOptions = ['Todos', 'Cantante', 'Músico', 'Polivalente'];
 
   return (
     <Modal
@@ -96,13 +117,57 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
             </TouchableOpacity>
           </View>
 
-          {/* LISTA VIRTUALIZADA DE INTEGRANTES */}
+          {/* 3. SECCIÓN DE BÚSQUEDA Y FILTROS RÁPIDOS */}
+          <View style={styles.filterSection}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Buscar por nombre o apellido..."
+              placeholderTextColor="#94a3b8"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              autoCorrect={false}
+            />
+            
+            <ScrollView 
+              horizontal 
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterScroll}
+            >
+              {filterOptions.map((option) => (
+                <TouchableOpacity
+                  key={option}
+                  style={[
+                    styles.filterChip,
+                    activeFilter === option && styles.filterChipActive
+                  ]}
+                  onPress={() => setActiveFilter(option)}
+                >
+                  <Text style={[
+                    styles.filterChipText,
+                    activeFilter === option && styles.filterChipTextActive
+                  ]}>
+                    {option}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+
+          {/* LISTA VIRTUALIZADA */}
           <FlatList
-            data={allUsers}
+            // Le pasamos la lista ya filtrada en lugar de 'allUsers'
+            data={filteredUsers}
             keyExtractor={(item) => item.id}
             renderItem={renderUserItem}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
+            // Estado por si la búsqueda no coincide con nadie
+            ListEmptyComponent={
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyStateIcon}>🔍</Text>
+                <Text style={styles.emptyStateText}>No se encontraron integrantes</Text>
+              </View>
+            }
           />
 
           {/* BOTTOM ACTION BAR */}
@@ -121,14 +186,14 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)', // Fondo oscuro semitransparente
-    justifyContent: 'flex-end', // Empuja el modal hacia abajo (Bottom Sheet)
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+    justifyContent: 'flex-end', 
   },
   modalContent: {
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    height: '80%', // Ocupa el 80% de la pantalla
+    height: '85%', // Ligeramente más alto para acomodar el buscador
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
@@ -167,11 +232,54 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#64748b',
   },
+  // Nuevos estilos para la sección de Filtros
+  filterSection: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 16,
+  },
+  searchInput: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: '#1e293b',
+    fontWeight: '500',
+    marginBottom: 16,
+  },
+  filterScroll: {
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  filterChipActive: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#bfdbfe',
+  },
+  filterChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  filterChipTextActive: {
+    color: '#2563eb',
+    fontWeight: '700',
+  },
   listContent: {
     padding: 20,
     paddingBottom: 40,
   },
-  // Estilos de la fila (Card individual)
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -214,7 +322,6 @@ const styles = StyleSheet.create({
     color: '#64748b',
     marginTop: 2,
   },
-  // Estilos del Checkbox Custom
   checkbox: {
     width: 24,
     height: 24,
@@ -233,6 +340,21 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 14,
     fontWeight: 'bold',
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 40,
+  },
+  emptyStateIcon: {
+    fontSize: 32,
+    marginBottom: 12,
+    opacity: 0.5,
+  },
+  emptyStateText: {
+    fontSize: 14,
+    color: '#64748b',
+    fontWeight: '500',
   },
   bottomBar: {
     padding: 20,
