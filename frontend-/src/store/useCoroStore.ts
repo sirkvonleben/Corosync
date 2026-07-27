@@ -11,19 +11,19 @@ interface CoroState {
   // Estado de Eventos
   events: CoroEvent[];
   addEvent: (event: Omit<CoroEvent, 'id'>) => void;
-
-// NUEVO: Estado de Repertorio Musical
+  updateEventMembers: (eventId: string, convocados: string[]) => void;
+  
+  // Estado de Repertorio Musical
   songs: Song[];
   addSong: (song: Omit<Song, 'id'>) => void;
-
-
 }
 
-// Mocks de Usuarios (El que ya teníamos)
+// Mocks de Usuarios (Actualizado para coincidir con tu interfaz User: nombre y apellido separados)
 const mockUsers: User[] = [
   {
     id: 'usr-1',
-    nombre_completo: 'Valeria Gómez',
+    nombre: 'Valeria',
+    apellido: 'Gómez',
     fecha_nacimiento: '1995-08-03',
     es_cantante: true,
     es_musico: false,
@@ -31,7 +31,8 @@ const mockUsers: User[] = [
   },
   {
     id: 'usr-2',
-    nombre_completo: 'Miguel Arce',
+    nombre: 'Miguel',
+    apellido: 'Arce',
     fecha_nacimiento: '1992-05-14',
     es_cantante: true,
     es_musico: true,
@@ -67,6 +68,8 @@ const mockEvents: CoroEvent[] = [
     setlist: [],
   }
 ];
+
+// Mocks de Repertorio
 const mockSongs: Song[] = [
   {
     id: 'sng-1',
@@ -96,7 +99,18 @@ export const useCoroStore = create<CoroState>((set) => ({
     }));
   },
 
-  // --- NUEVO: Módulo Repertorio ---
+  // Lógica para actualizar convocados
+  updateEventMembers: (eventId, convocados) => {
+    set((state) => ({
+      events: state.events.map((evento) => 
+        evento.id === eventId 
+          ? { ...evento, convocados } // Si es el evento correcto, sobreescribimos su arreglo
+          : evento // Si no, lo dejamos intacto
+      ),
+    }));
+  },
+
+  // --- Módulo Repertorio ---
   songs: mockSongs,
   addSong: (songData) => {
     set((state) => ({

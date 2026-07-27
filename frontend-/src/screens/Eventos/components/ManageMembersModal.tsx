@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Eventos/components/ManageMembersModal.tsx
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react'; // Agregamos useEffect
 import { 
   View, 
   Text, 
@@ -18,15 +18,37 @@ import { User } from '../../../models/types';
 interface ManageMembersModalProps {
   visible: boolean;
   onClose: () => void;
+  eventId: string; // 1. Descomentamos y hacemos obligatorio el ID del evento
 }
 
-export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps) => {
+export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersModalProps) => {
+  // 2. Extraemos el estado global y la nueva acción
   const allUsers = useCoroStore((state) => state.users);
+  const events = useCoroStore((state) => state.events);
+  const updateEventMembers = useCoroStore((state) => state.updateEventMembers);
+  
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  // 1. Nuevos estados para el Buscador y los Filtros
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('Todos');
+
+  // 3. EFECTO DE INICIALIZACIÓN: Cuando se abre el modal, cargamos los convocados actuales
+  useEffect(() => {
+    if (visible && eventId) {
+      const currentEvent = events.find(e => e.id === eventId);
+      if (currentEvent && currentEvent.convocados) {
+        setSelectedIds(currentEvent.convocados);
+      }
+      // Limpiamos los filtros al abrir el modal
+      setSearchQuery('');
+      setActiveFilter('Todos');
+    }
+  }, [visible, eventId, events]);
+
+  // 4. FUNCIÓN DE CONFIRMACIÓN (Despacho a Zustand)
+  const handleConfirm = () => {
+    updateEventMembers(eventId, selectedIds);
+    onClose();
+  };
 
   const toggleUserSelection = (userId: string) => {
     if (selectedIds.includes(userId)) {
@@ -36,6 +58,7 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
     }
   };
 
+  // ... (getRoleIcon y filteredUsers se mantienen igual) ...
   const getRoleIcon = (role?: string) => {
     switch (role?.toLowerCase()) {
       case 'músico': return '🎸';
@@ -45,17 +68,13 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
     }
   };
 
-  // 2. LÓGICA DE FILTRADO (Búsqueda + Chips combinados)
   const filteredUsers = useMemo(() => {
     return allUsers.filter((user) => {
-      // a) Filtro por texto
       const fullName = `${user.nombre} ${user.apellido}`.toLowerCase();
       const matchesSearch = fullName.includes(searchQuery.toLowerCase());
 
-      // b) Filtro por Chip de Rol (Aprovechamos tu tipo "rol_calculado")
       let matchesFilter = true;
       if (activeFilter !== 'Todos') {
-        // Leemos 'rol_calculado' como prioridad, si no existe usamos 'rol' antiguo
         const userRole = user.rol_calculado || user.rol || '';
         matchesFilter = userRole.toLowerCase() === activeFilter.toLowerCase();
       }
@@ -91,20 +110,14 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
     );
   };
 
-  // Array de opciones para los chips de filtrado rápido
   const filterOptions = ['Todos', 'Cantante', 'Músico', 'Polivalente'];
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent={true}
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
+      {/* ... (El resto del renderizado hasta llegar al botón final) ... */}
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           
-          {/* HEADER DEL MODAL */}
           <View style={styles.modalHeader}>
             <View>
               <Text style={styles.modalTitle}>Gestionar Convocados</Text>
@@ -117,7 +130,6 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
             </TouchableOpacity>
           </View>
 
-          {/* 3. SECCIÓN DE BÚSQUEDA Y FILTROS RÁPIDOS */}
           <View style={styles.filterSection}>
             <TextInput
               style={styles.searchInput}
@@ -128,24 +140,14 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
               autoCorrect={false}
             />
             
-            <ScrollView 
-              horizontal 
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filterScroll}
-            >
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
               {filterOptions.map((option) => (
                 <TouchableOpacity
                   key={option}
-                  style={[
-                    styles.filterChip,
-                    activeFilter === option && styles.filterChipActive
-                  ]}
+                  style={[styles.filterChip, activeFilter === option && styles.filterChipActive]}
                   onPress={() => setActiveFilter(option)}
                 >
-                  <Text style={[
-                    styles.filterChipText,
-                    activeFilter === option && styles.filterChipTextActive
-                  ]}>
+                  <Text style={[styles.filterChipText, activeFilter === option && styles.filterChipTextActive]}>
                     {option}
                   </Text>
                 </TouchableOpacity>
@@ -153,15 +155,12 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
             </ScrollView>
           </View>
 
-          {/* LISTA VIRTUALIZADA */}
           <FlatList
-            // Le pasamos la lista ya filtrada en lugar de 'allUsers'
             data={filteredUsers}
             keyExtractor={(item) => item.id}
             renderItem={renderUserItem}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
-            // Estado por si la búsqueda no coincide con nadie
             ListEmptyComponent={
               <View style={styles.emptyState}>
                 <Text style={styles.emptyStateIcon}>🔍</Text>
@@ -170,9 +169,9 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
             }
           />
 
-          {/* BOTTOM ACTION BAR */}
           <SafeAreaView style={styles.bottomBar}>
-            <TouchableOpacity style={styles.btnSave} onPress={onClose}>
+            {/* 5. VINCULAMOS LA FUNCIÓN handleConfirm AL BOTÓN */}
+            <TouchableOpacity style={styles.btnSave} onPress={handleConfirm}>
               <Text style={styles.btnSaveText}>Confirmar Selección</Text>
             </TouchableOpacity>
           </SafeAreaView>
@@ -182,6 +181,8 @@ export const ManageMembersModal = ({ visible, onClose }: ManageMembersModalProps
     </Modal>
   );
 };
+
+// ... (Aquí se mantienen todos tus const styles = StyleSheet.create({...}))
 
 const styles = StyleSheet.create({
   modalOverlay: {
