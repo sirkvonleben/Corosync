@@ -1,7 +1,8 @@
 // frontend-snc/src/store/useCoroStore.ts
 
 import { create } from 'zustand';
-import { User, CoroEvent, Song } from '../models/types';
+// <-- IMPORTACIÓN MODIFICADA: Agregamos EstadoAsistencia
+import { User, CoroEvent, Song, EstadoAsistencia } from '../models/types'; 
 
 interface CoroState {
   // Estado de Usuarios
@@ -13,12 +14,15 @@ interface CoroState {
   addEvent: (event: Omit<CoroEvent, 'id'>) => void;
   updateEventMembers: (eventId: string, convocados: string[]) => void;
   
+  // <-- NUEVA ACCIÓN: Para registrar la asistencia individual
+  updateEventAttendance: (eventId: string, userId: string, estado: EstadoAsistencia) => void;
+  
   // Estado de Repertorio Musical
   songs: Song[];
   addSong: (song: Omit<Song, 'id'>) => void;
 }
 
-// Mocks de Usuarios (Actualizado para coincidir con tu interfaz User: nombre y apellido separados)
+// Mocks de Usuarios 
 const mockUsers: User[] = [
   {
     id: 'usr-1',
@@ -41,7 +45,7 @@ const mockUsers: User[] = [
   }
 ];
 
-// Mocks de Eventos (Nuevos datos para el Dashboard)
+// Mocks de Eventos 
 const mockEvents: CoroEvent[] = [
   {
     id: 'evt-1',
@@ -53,8 +57,13 @@ const mockEvents: CoroEvent[] = [
     tiempo_liturgico: 'ordinario',
     partes_misa: ['Entrada', 'Piedad', 'Aleluya', 'Comunión', 'Salida'],
     notas_descripcion: 'Revisar partitura del Aleluya. Llegar 30 mins antes para afinar guitarras.',
-    convocados: ['usr-1', 'usr-2'], // ID de Valeria y Miguel
+    convocados: ['usr-1', 'usr-2'], 
     setlist: [], 
+    // <-- NUEVO: Mock de asistencia (Valeria asistió, Miguel faltó)
+    asistencia: {
+      'usr-1': 'presente',
+      'usr-2': 'ausente'
+    }
   },
   {
     id: 'evt-2',
@@ -64,8 +73,9 @@ const mockEvents: CoroEvent[] = [
     hora: '19:30',
     lugar: 'Salón Parroquial',
     notas_descripcion: 'Solo asistencia de Sopranos y Tenores. Traer letras impresas.',
-    convocados: ['usr-1'], // ID de Valeria
+    convocados: ['usr-1'], 
     setlist: [],
+    asistencia: {} // Inicialmente vacío
   }
 ];
 
@@ -99,14 +109,31 @@ export const useCoroStore = create<CoroState>((set) => ({
     }));
   },
 
-  // Lógica para actualizar convocados
   updateEventMembers: (eventId, convocados) => {
     set((state) => ({
       events: state.events.map((evento) => 
         evento.id === eventId 
-          ? { ...evento, convocados } // Si es el evento correcto, sobreescribimos su arreglo
-          : evento // Si no, lo dejamos intacto
+          ? { ...evento, convocados } 
+          : evento 
       ),
+    }));
+  },
+
+  // <-- NUEVO: Lógica para actualizar la asistencia inmutablemente
+  updateEventAttendance: (eventId, userId, estado) => {
+    set((state) => ({
+      events: state.events.map((evento) => {
+        if (evento.id === eventId) {
+          return {
+            ...evento,
+            asistencia: {
+              ...evento.asistencia, // Copiamos las asistencias previas
+              [userId]: estado,     // Agregamos o pisamos el estado del usuario específico
+            },
+          };
+        }
+        return evento;
+      }),
     }));
   },
 

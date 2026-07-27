@@ -1,18 +1,19 @@
-// Usamos Union Types para restringir los roles permitidos
+// frontend-snc/src/models/types.ts
+
 export type RolCalculado = 'Cantante' | 'Músico' | 'Polivalente';
 
 export interface User {
   id: string;
   nombre: string;
   apellido: string;
-  fecha_nacimiento: string; // Formato ISO 8601 recomendado (YYYY-MM-DD)
+  fecha_nacimiento: string; 
   es_cantante: boolean;
   es_musico: boolean;
   rol?: string;
   rol_calculado: RolCalculado;
-  instrumento?: string; // Opcional, solo requerido si es músico
+  instrumento?: string; 
 }
-// Tipos estrictos para la gestión de eventos según las reglas de negocio
+
 export type TipoEvento = 'Misa' | 'Ensayo' | 'Retiro';
 
 export type TiempoLiturgico = 
@@ -35,27 +36,31 @@ export type ParteMisa =
   | 'Adoración' 
   | 'Ordinario';
 
-// Usamos el nombre CoroEvent para evitar conflictos con el objeto "Event" nativo del navegador/JavaScript
+// <-- NUEVO: Tipos estrictos para la asistencia
+export type EstadoAsistencia = 'presente' | 'ausente' | 'justificado';
+
 export interface CoroEvent {
   id: string;
   titulo: string;
   tipo: TipoEvento;
-  fecha: string; // Formato ISO 8601 (YYYY-MM-DD)
+  fecha: string; 
   hora: string;
   lugar: string;
-  tiempo_liturgico?: TiempoLiturgico; // Opcional, principalmente para Misas
-  partes_misa?: ParteMisa[]; // Arreglo de strings con los momentos litúrgicos
+  tiempo_liturgico?: TiempoLiturgico; 
+  partes_misa?: ParteMisa[]; 
   notas_descripcion?: string;
-  convocados: string[]; // Array de IDs de los usuarios (Users)
-  setlist: string[]; // Array de IDs de las canciones (Songs)
+  convocados: string[]; 
+  setlist: string[]; 
+  // <-- NUEVO: Diccionario que mapea ID del usuario con su estado
+  asistencia?: Record<string, EstadoAsistencia>; 
 }
 
 export interface Song {
   id: string;
   titulo: string;
   autor?: string;
-  tono: string; // Ej. "Do Mayor", "C", "G"
-  bpm?: string; // Tempo (Beats per minute)
-  enlace?: string; // URL de YouTube o Spotify
-  letra: string; // Contendrá la letra y los acordes en formato [Acorde]
+  tono: string; 
+  bpm?: string; 
+  enlace?: string; 
+  letra: string; 
 }
