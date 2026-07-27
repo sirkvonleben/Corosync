@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 
 export const SongDetailView = () => {
-  // Mock temporal de la canción para maquetar la UI (Se reemplazará en SCRUM-58)
   const mockSong = {
     titulo: 'Pescador de Hombres',
     autor: 'Cesáreo Gabaráin',
@@ -23,10 +22,8 @@ export const SongDetailView = () => {
     letra: 'Tú has [C]venido a la o[G]rilla,\nno has bus[Am]cado ni a sabios ni a [Em]ricos,\ntan [F]sólo quieres que [C]yo te si[G]ga.\n\nSe[C]ñor, me has mi[G]rado a los o[Am]jos,\nsonri[F]endo has [C]dicho mi nom[G]bre.',
   };
 
-  // Función para abrir el enlace externo
   const handleOpenLink = async () => {
     if (!mockSong.enlace) return;
-    
     try {
       const supported = await Linking.canOpenURL(mockSong.enlace);
       if (supported) {
@@ -37,6 +34,52 @@ export const SongDetailView = () => {
     } catch (error) {
       Alert.alert('Error', 'Ocurrió un problema al intentar abrir el enlace.');
     }
+  };
+
+  // --- PARSEADOR DE ACORDES (Regex) ---
+  const renderLyricsWithChords = (rawText: string) => {
+    const lines = rawText.split('\n');
+    
+    return lines.map((line, lineIndex) => {
+      // 1. Manejo de saltos de línea dobles (párrafos)
+      if (line.trim() === '') {
+        return <View key={`line-${lineIndex}`} style={styles.emptyLine} />;
+      }
+
+      // 2. Separar el texto usando Regex para capturar lo que está entre corchetes
+      const parts = line.split(/\[(.*?)\]/);
+      const hasChords = parts.length > 1;
+
+      // 3. Si la línea no tiene acordes, renderizamos texto simple para optimizar memoria
+      if (!hasChords) {
+        return (
+          <View key={`line-${lineIndex}`} style={styles.lyricLine}>
+            <Text style={styles.lyricText}>{line}</Text>
+          </View>
+        );
+      }
+
+      // 4. Agrupar pares de { acorde, texto }
+      const chunks = [];
+      // El primer fragmento antes del primer acorde siempre es texto sin acorde asociado
+      chunks.push({ chord: '', text: parts[0] });
+      
+      // Iterar en saltos de 2 (índice impar = acorde, índice par = texto correspondiente)
+      for (let i = 1; i < parts.length; i += 2) {
+        chunks.push({ chord: parts[i], text: parts[i + 1] || '' });
+      }
+
+      return (
+        <View key={`line-${lineIndex}`} style={styles.lyricLine}>
+          {chunks.map((chunk, chunkIndex) => (
+            <View key={`chunk-${lineIndex}-${chunkIndex}`} style={styles.lyricChunk}>
+              <Text style={styles.chordText}>{chunk.chord}</Text>
+              <Text style={styles.lyricText}>{chunk.text}</Text>
+            </View>
+          ))}
+        </View>
+      );
+    });
   };
 
   return (
@@ -68,8 +111,6 @@ export const SongDetailView = () => {
         {/* CABECERA PREMIUM DE METADATOS */}
         <View style={styles.metaCard}>
           <View style={styles.metaRow}>
-            
-            {/* Bloque Tono */}
             <View style={styles.metaBlock}>
               <View style={[styles.iconWrapper, { backgroundColor: '#eff6ff' }]}>
                 <Text style={styles.metaIcon}>🎵</Text>
@@ -82,7 +123,6 @@ export const SongDetailView = () => {
 
             <View style={styles.divider} />
 
-            {/* Bloque BPM */}
             <View style={styles.metaBlock}>
               <View style={[styles.iconWrapper, { backgroundColor: '#fef2f2' }]}>
                 <Text style={styles.metaIcon}>⏱️</Text>
@@ -92,28 +132,22 @@ export const SongDetailView = () => {
                 <Text style={styles.metaValue}>{mockSong.bpm ? `${mockSong.bpm} BPM` : '--'}</Text>
               </View>
             </View>
-
           </View>
 
-          {/* Botón de Referencia de Audio (Solo se renderiza si hay enlace) */}
           {mockSong.enlace ? (
-            <TouchableOpacity 
-              style={styles.actionButton} 
-              activeOpacity={0.8}
-              onPress={handleOpenLink}
-            >
+            <TouchableOpacity style={styles.actionButton} activeOpacity={0.8} onPress={handleOpenLink}>
               <Text style={styles.actionButtonIcon}>▶️</Text>
               <Text style={styles.actionButtonText}>Escuchar Referencia</Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
-        {/* ÁREA DE LETRA Y ACORDES (Maqueta base para SCRUM-57) */}
+        {/* ÁREA DE LETRA Y ACORDES */}
         <View style={styles.lyricsContainer}>
           <Text style={styles.lyricsTitle}>Letra y Acordes</Text>
           <View style={styles.lyricsSheet}>
-            {/* Aquí inyectaremos el parseador de acordes en el siguiente paso */}
-            <Text style={styles.rawLyricsText}>{mockSong.letra}</Text>
+            {/* Llamada al motor de renderizado */}
+            {renderLyricsWithChords(mockSong.letra)}
           </View>
         </View>
 
@@ -155,7 +189,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   headerTextContainer: {
-    flex: 1, // Permite que el texto se trunque si es muy largo
+    flex: 1, 
   },
   headerTitle: {
     fontSize: 22,
@@ -176,7 +210,6 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     gap: 24,
   },
-  // --- Estilos de la Cabecera Premium ---
   metaCard: {
     backgroundColor: '#ffffff',
     borderRadius: 24,
@@ -246,7 +279,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#334155',
   },
-  // --- Estilos de la partitura/letra ---
   lyricsContainer: {
     flex: 1,
   },
@@ -265,9 +297,26 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     minHeight: 300,
   },
-  rawLyricsText: {
+  // --- Nuevos estilos para el parseador ---
+  emptyLine: {
+    height: 24, 
+  },
+  lyricLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 12, // Separación entre versos
+  },
+  lyricChunk: {
+    flexDirection: 'column',
+  },
+  chordText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#2563eb', // Azul premium para destacar el acorde
+    minHeight: 20, // Ocupa su espacio en vertical incluso si la palabra actual no lleva acorde
+  },
+  lyricText: {
     fontSize: 16,
-    lineHeight: 28,
     color: '#475569',
     fontWeight: '500',
   },
