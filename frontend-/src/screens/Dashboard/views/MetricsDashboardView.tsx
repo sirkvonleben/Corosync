@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Dashboard/views/MetricsDashboardView.tsx
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react'; // <-- IMPORTANTE: Agregamos useState
 import { 
   View, 
   Text, 
@@ -15,6 +15,7 @@ import { useNavigation } from '@react-navigation/native';
 // Importaciones de estado y modelos locales
 import { useCoroStore } from '../../../store/useCoroStore';
 import { User } from '../../../models/types';
+import { BarChart } from 'react-native-chart-kit'; // <-- NUEVO: Importación del gráfico de barras
 
 const { width } = Dimensions.get('window');
 
@@ -81,12 +82,41 @@ export const MetricsDashboardView = () => {
       completedEvents: completedCount,
       globalAttendance: globalPercent,
       topMember: bestUser ? {
-        user: bestUser as User, // <--- SOLUCIÓN: Casting explícito para eliminar el 'never'
+        user: bestUser as User, // <--- SOLUCIÓN: Casting explícito
         presentCount: maxAttendance,
         summonedCount: totalSummonedForBest
       } : null
     };
   }, [events, users]);
+
+  // <-- NUEVO: SCRUM-72 - Datos Mockeados para el gráfico de barras
+  const [barChartData] = useState({
+    labels: ["Ene", "Feb", "Mar", "Abr", "May", "Jun"],
+    datasets: [
+      {
+        data: [75, 82, 80, 88, 85, 92] // % de asistencia mensual mockeado
+      }
+    ]
+  });
+
+  // <-- NUEVO: SCRUM-72 - Configuración visual del gráfico
+  const chartConfig = {
+    backgroundColor: '#ffffff',
+    backgroundGradientFrom: '#ffffff',
+    backgroundGradientTo: '#ffffff',
+    decimalPlaces: 0,
+    color: (opacity = 1) => `rgba(37, 99, 235, ${opacity})`,
+    labelColor: (opacity = 1) => `rgba(100, 116, 139, ${opacity})`,
+    style: {
+      borderRadius: 16
+    },
+    propsForDots: {
+      r: "6",
+      strokeWidth: "2",
+      stroke: "#ffa726"
+    },
+    barPercentage: 0.6
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -119,7 +149,6 @@ export const MetricsDashboardView = () => {
               <View style={[styles.iconWrapper, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
                 <Text style={styles.cardIcon}>📊</Text>
               </View>
-              {/* Mostramos flecha verde si la asistencia es aceptable (>70%), roja si no */}
               {metrics.globalAttendance >= 70 ? (
                 <Text style={styles.trendPositive}>↑ Óptimo</Text>
               ) : (
@@ -127,7 +156,6 @@ export const MetricsDashboardView = () => {
               )}
             </View>
             <View style={styles.cardBody}>
-              {/* Inyectamos la variable calculada */}
               <Text style={styles.kpiValue}>{metrics.globalAttendance}%</Text>
               <Text style={styles.kpiLabel}>Asistencia General</Text>
             </View>
@@ -140,7 +168,6 @@ export const MetricsDashboardView = () => {
               </View>
             </View>
             <View style={styles.cardBody}>
-              {/* Inyectamos el conteo de eventos */}
               <Text style={styles.kpiValue}>
                 {metrics.completedEvents < 10 ? `0${metrics.completedEvents}` : metrics.completedEvents}
               </Text>
@@ -150,7 +177,6 @@ export const MetricsDashboardView = () => {
 
         </View>
 
-        {/* Renderizado condicional: Solo mostramos la tarjeta si hay un integrante estrella */}
         {metrics.topMember ? (
           <View style={[styles.glassCard, styles.fullWidthCard]}>
             <View style={styles.starHeader}>
@@ -189,16 +215,31 @@ export const MetricsDashboardView = () => {
           </View>
         )}
 
+        {/* <-- MODIFICADO: SCRUM-72 - Integración del Gráfico --> */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Próximos Análisis</Text>
+          <Text style={styles.sectionTitle}>Tendencia Histórica</Text>
+          <Text style={styles.sectionSubtitle}>% Asistencia General (Ene - Jun)</Text>
         </View>
 
-        <View style={[styles.glassCard, styles.placeholderCard]}>
-          <Text style={styles.placeholderIcon}>📈</Text>
-          <Text style={styles.placeholderText}>
-            La gráfica de tendencia histórica estará disponible próximamente en esta sección.
-          </Text>
+        {/* Tarjeta del Gráfico */}
+        <View style={[styles.glassCard, styles.chartCard]}>
+          <BarChart
+            data={barChartData}
+            width={width - 48 - 40} // Ancho de pantalla menos padding total
+            height={220}
+            yAxisLabel=""
+            yAxisSuffix="%"
+            chartConfig={chartConfig}
+            verticalLabelRotation={0}
+            style={{
+              marginVertical: 8,
+              borderRadius: 16
+            }}
+            fromZero={true}
+            showValuesOnTopOfBars={true}
+          />
         </View>
+        {/* <-- FIN MODIFICACIÓN SCRUM-72 --> */}
 
       </ScrollView>
     </SafeAreaView>
@@ -328,7 +369,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
   },
-  // Agregada clase negativa para cuando baje el %
   trendNegative: {
     fontSize: 12,
     fontWeight: '700',
@@ -434,23 +474,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1e293b',
   },
-  placeholderCard: {
-    alignItems: 'center',
-    padding: 32,
-    borderStyle: 'dashed',
-    borderColor: '#cbd5e1',
-    backgroundColor: 'rgba(255, 255, 255, 0.4)',
-  },
-  placeholderIcon: {
-    fontSize: 32,
-    marginBottom: 12,
-    opacity: 0.5,
-  },
-  placeholderText: {
-    textAlign: 'center',
+  // NUEVOS ESTILOS PARA EL GRÁFICO (SCRUM-72)
+  sectionSubtitle: {
+    fontSize: 13,
     color: '#64748b',
-    fontSize: 14,
-    lineHeight: 22,
-    paddingHorizontal: 16,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  chartCard: {
+    width: '100%',
+    padding: 12,
+    alignItems: 'center',
+    marginBottom: 24,
   }
 });
