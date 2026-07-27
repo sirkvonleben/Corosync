@@ -1,4 +1,4 @@
-// frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx 59 y 60
+// frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx
 
 import React, { useState } from 'react';
 import { 
@@ -10,7 +10,7 @@ import {
   SafeAreaView,
   Linking,
   Alert,
-  Switch // <-- 1. Importamos el componente nativo Switch
+  Switch
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useCoroStore } from '../../../store/useCoroStore';
@@ -19,7 +19,6 @@ export const SongDetailView = () => {
   const route = useRoute();
   const navigation = useNavigation();
 
-  // 2. Estado local para controlar el Toggle (SCRUM-60 preparado)
   const [showChords, setShowChords] = useState(true);
 
   const { songId } = (route.params as { songId?: string }) || {};
@@ -72,7 +71,12 @@ export const SongDetailView = () => {
         <View key={`line-${lineIndex}`} style={styles.lyricLine}>
           {chunks.map((chunk, chunkIndex) => (
             <View key={`chunk-${lineIndex}-${chunkIndex}`} style={styles.lyricChunk}>
-              <Text style={styles.chordText}>{chunk.chord}</Text>
+              
+              {/* LÓGICA SCRUM-61: Renderizado condicional del acorde */}
+              {showChords && (
+                <Text style={styles.chordText}>{chunk.chord}</Text>
+              )}
+              
               <Text style={styles.lyricText}>{chunk.text}</Text>
             </View>
           ))}
@@ -157,7 +161,6 @@ export const SongDetailView = () => {
         </View>
 
         <View style={styles.lyricsContainer}>
-          {/* 3. NUEVO BLOQUE: Toggle de Modo Lectura */}
           <View style={styles.toggleHeader}>
             <Text style={styles.lyricsTitle}>Letra y Acordes</Text>
             <View style={styles.switchWrapper}>
@@ -309,7 +312,6 @@ const styles = StyleSheet.create({
   lyricsContainer: {
     flex: 1,
   },
-  // 4. NUEVOS ESTILOS PARA EL TOGGLE
   toggleHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
