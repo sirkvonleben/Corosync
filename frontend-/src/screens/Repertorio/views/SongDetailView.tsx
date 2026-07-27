@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react'; // <-- NUEVO: Importamos useRef
 import { 
   View, 
   Text, 
@@ -13,17 +13,20 @@ import {
   Switch
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import Slider from '@react-native-community/slider'; // <-- NUEVO: Importación del Slider oficial
+import Slider from '@react-native-community/slider';
 import { useCoroStore } from '../../../store/useCoroStore';
 
 export const SongDetailView = () => {
   const route = useRoute();
   const navigation = useNavigation();
 
+  // <-- NUEVO: Creamos la referencia para manipular el scroll programáticamente
+  const scrollViewRef = useRef<ScrollView>(null);
+
   // Estados existentes
   const [showChords, setShowChords] = useState(true);
 
-  // <-- NUEVO: Estados del Teleprompter
+  // Estados del Teleprompter
   const [isPlaying, setIsPlaying] = useState(false);
   const [scrollSpeed, setScrollSpeed] = useState(3);
 
@@ -78,7 +81,6 @@ export const SongDetailView = () => {
           {chunks.map((chunk, chunkIndex) => (
             <View key={`chunk-${lineIndex}-${chunkIndex}`} style={styles.lyricChunk}>
               
-              {/* LÓGICA SCRUM-61: Renderizado condicional del acorde */}
               {showChords && (
                 <Text style={styles.chordText}>{chunk.chord}</Text>
               )}
@@ -128,8 +130,9 @@ export const SongDetailView = () => {
       </View>
 
       <ScrollView 
+        ref={scrollViewRef} // <-- NUEVO: Conectamos la referencia al componente ScrollView
         style={styles.mainScroll} 
-        contentContainerStyle={styles.scrollContent} // <-- MODIFICADO EN STYLES
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         
@@ -189,10 +192,8 @@ export const SongDetailView = () => {
 
       </ScrollView>
 
-      {/* <-- NUEVO: BARRA FLOTANTE DEL TELEPROMPTER --> */}
       <View style={styles.teleprompterBar}>
         <View style={styles.controlsRow}>
-          {/* Botón Play / Pause */}
           <TouchableOpacity 
             style={[styles.controlBtn, isPlaying && styles.controlBtnActive]} 
             onPress={() => setIsPlaying(!isPlaying)}
@@ -203,7 +204,6 @@ export const SongDetailView = () => {
             </Text>
           </TouchableOpacity>
 
-          {/* Botón Stop */}
           <TouchableOpacity 
             style={styles.controlBtn} 
             onPress={() => setIsPlaying(false)}
@@ -213,7 +213,6 @@ export const SongDetailView = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Deslizador de Velocidad */}
         <View style={styles.sliderContainer}>
           <Text style={styles.speedEmoji}>🐢</Text>
           <Slider
@@ -284,7 +283,6 @@ const styles = StyleSheet.create({
   mainScroll: {
     flex: 1,
   },
-  // <-- MODIFICADO: Aumentamos paddingBottom de 40 a 160 para que el scroll pase por encima de la barra flotante
   scrollContent: {
     padding: 20,
     paddingBottom: 160, 
@@ -435,7 +433,6 @@ const styles = StyleSheet.create({
     color: '#64748b',
     textAlign: 'center',
   },
-  // <-- NUEVOS ESTILOS: Barra del Teleprompter -->
   teleprompterBar: {
     position: 'absolute',
     bottom: 24,
