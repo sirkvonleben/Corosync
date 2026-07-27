@@ -1,5 +1,5 @@
 // frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx
-
+// logica scrum 68 ya implementada
 import React, { useState, useRef, useEffect } from 'react'; // <-- IMPORTAMOS useEffect
 import { 
   View, 
