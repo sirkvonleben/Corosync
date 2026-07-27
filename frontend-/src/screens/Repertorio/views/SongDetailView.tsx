@@ -13,13 +13,19 @@ import {
   Switch
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
+import Slider from '@react-native-community/slider'; // <-- NUEVO: Importación del Slider oficial
 import { useCoroStore } from '../../../store/useCoroStore';
 
 export const SongDetailView = () => {
   const route = useRoute();
   const navigation = useNavigation();
 
+  // Estados existentes
   const [showChords, setShowChords] = useState(true);
+
+  // <-- NUEVO: Estados del Teleprompter
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [scrollSpeed, setScrollSpeed] = useState(3);
 
   const { songId } = (route.params as { songId?: string }) || {};
 
@@ -123,7 +129,7 @@ export const SongDetailView = () => {
 
       <ScrollView 
         style={styles.mainScroll} 
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.scrollContent} // <-- MODIFICADO EN STYLES
         showsVerticalScrollIndicator={false}
       >
         
@@ -182,6 +188,49 @@ export const SongDetailView = () => {
         </View>
 
       </ScrollView>
+
+      {/* <-- NUEVO: BARRA FLOTANTE DEL TELEPROMPTER --> */}
+      <View style={styles.teleprompterBar}>
+        <View style={styles.controlsRow}>
+          {/* Botón Play / Pause */}
+          <TouchableOpacity 
+            style={[styles.controlBtn, isPlaying && styles.controlBtnActive]} 
+            onPress={() => setIsPlaying(!isPlaying)}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.controlIcon, isPlaying && styles.controlIconActive]}>
+              {isPlaying ? '⏸' : '▶️'}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Botón Stop */}
+          <TouchableOpacity 
+            style={styles.controlBtn} 
+            onPress={() => setIsPlaying(false)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.controlIcon}>⏹</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Deslizador de Velocidad */}
+        <View style={styles.sliderContainer}>
+          <Text style={styles.speedEmoji}>🐢</Text>
+          <Slider
+            style={styles.slider}
+            minimumValue={1}
+            maximumValue={10}
+            step={1}
+            value={scrollSpeed}
+            onValueChange={setScrollSpeed}
+            minimumTrackTintColor="#2563eb"
+            maximumTrackTintColor="#cbd5e1"
+            thumbTintColor="#2563eb"
+          />
+          <Text style={styles.speedEmoji}>🐇</Text>
+        </View>
+      </View>
+
     </SafeAreaView>
   );
 };
@@ -235,9 +284,10 @@ const styles = StyleSheet.create({
   mainScroll: {
     flex: 1,
   },
+  // <-- MODIFICADO: Aumentamos paddingBottom de 40 a 160 para que el scroll pase por encima de la barra flotante
   scrollContent: {
     padding: 20,
-    paddingBottom: 40,
+    paddingBottom: 160, 
     gap: 24,
   },
   metaCard: {
@@ -384,5 +434,63 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#64748b',
     textAlign: 'center',
+  },
+  // <-- NUEVOS ESTILOS: Barra del Teleprompter -->
+  teleprompterBar: {
+    position: 'absolute',
+    bottom: 24,
+    left: 20,
+    right: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 24,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  controlBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  controlBtnActive: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#bfdbfe',
+    borderWidth: 1,
+  },
+  controlIcon: {
+    fontSize: 18,
+  },
+  controlIconActive: {
+    color: '#2563eb',
+  },
+  sliderContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 16,
+    gap: 8,
+  },
+  slider: {
+    flex: 1,
+    height: 40,
+  },
+  speedEmoji: {
+    fontSize: 16,
+    opacity: 0.7,
   }
 });
