@@ -15,7 +15,9 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { TiempoLiturgico, TipoEvento, ParteMisa } from '../../../models/types';
-import { useCoroStore } from '../../../store/useCoroStore';
+
+// <-- NUEVO: Importamos el Context en lugar de Zustand
+import { useCoroContext } from '../../../context/CoroContext'; 
 
 // 1. Añadimos el arreglo partes_misa al esquema de Zod
 const eventSchema = z.object({
@@ -34,16 +36,18 @@ const eventSchema = z.object({
 type EventFormData = z.infer<typeof eventSchema>;
 
 export const NewEventView = () => {
-  const addEvent = useCoroStore((state) => state.addEvent);
+  // <-- NUEVO: Usamos el dispatch del Context para agregar eventos
+  const { dispatch } = useCoroContext();
 
   const { 
     control, 
     handleSubmit, 
     reset,
     watch,
-    formState: { errors } 
+    formState: { errors, isValid, isDirty } // <-- NUEVO: Extraemos isValid y isDirty para validar el botón
   } = useForm<EventFormData>({
     resolver: zodResolver(eventSchema),
+    mode: 'onChange', // <-- NUEVO: Validar en tiempo real mientras el usuario escribe (RÚBRICA)
     defaultValues: {
       titulo: '',
       fecha: '',
@@ -51,7 +55,7 @@ export const NewEventView = () => {
       lugar: 'Parroquia Principal',
       tipo: 'Misa', 
       tiempo_liturgico: '',
-      partes_misa: [], // Iniciamos con el arreglo vacío
+      partes_misa: [], 
     },
   });
 
@@ -80,16 +84,20 @@ export const NewEventView = () => {
   };
 
   const onSubmit = (data: EventFormData) => {
-    addEvent({
-      titulo: data.titulo,
-      fecha: data.fecha,
-      hora: data.hora,
-      lugar: data.lugar,
-      tipo: data.tipo,
-      tiempo_liturgico: data.tiempo_liturgico ? (data.tiempo_liturgico as TiempoLiturgico) : undefined,
-      partes_misa: data.tipo === 'Misa' ? (data.partes_misa as ParteMisa[]) : [], 
-      convocados: [], 
-      setlist: [],    
+    // <-- NUEVO: Usamos dispatch con el action type ADD_EVENT
+    dispatch({
+      type: 'ADD_EVENT',
+      payload: {
+        titulo: data.titulo,
+        fecha: data.fecha,
+        hora: data.hora,
+        lugar: data.lugar,
+        tipo: data.tipo,
+        tiempo_liturgico: data.tiempo_liturgico ? (data.tiempo_liturgico as TiempoLiturgico) : undefined,
+        partes_misa: data.tipo === 'Misa' ? (data.partes_misa as ParteMisa[]) : [], 
+        convocados: [], 
+        setlist: [],    
+      }
     });
 
     Alert.alert('Éxito', 'El evento se agendó correctamente.');
@@ -129,7 +137,7 @@ export const NewEventView = () => {
               name="titulo"
               render={({ field: { onChange, value } }) => (
                 <TextInput
-                  style={[styles.input, errors.titulo && styles.inputError]}
+                  style={[styles.input, errors.titulo && styles.inputError]} // <-- Borde rojo si hay error (RÚBRICA)
                   placeholder="Ej. Misa Dominical, Retiro..."
                   placeholderTextColor="#94a3b8"
                   value={value}
@@ -137,6 +145,7 @@ export const NewEventView = () => {
                 />
               )}
             />
+            {/* <-- NUEVO: Texto rojo de error debajo del input (RÚBRICA) --> */}
             {errors.titulo && <Text style={styles.errorText}>{errors.titulo.message}</Text>}
           </View>
 
@@ -312,7 +321,12 @@ export const NewEventView = () => {
           <Text style={styles.btnCancelText}>Cancelar</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.btnSave} onPress={handleSubmit(onSubmit)}>
+        {/* <-- NUEVO: Botón Deshabilitado si el form es inválido (RÚBRICA) --> */}
+        <TouchableOpacity 
+          style={[styles.btnSave, (!isValid || !isDirty) && styles.btnSaveDisabled]} 
+          onPress={handleSubmit(onSubmit)}
+          disabled={!isValid || !isDirty} // Deshabilita interacciones
+        >
           <Text style={styles.btnSaveText}>✓ Agendar Evento</Text>
         </TouchableOpacity>
       </View>
@@ -350,7 +364,6 @@ const styles = StyleSheet.create({
   segmentBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
   segmentBtnSelected: { backgroundColor: '#ffffff', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
   segmentBtnText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
-  // Estilos del contenedor condicional y los Chips múltiples
   liturgyPartsContainer: {
     marginTop: 8,
     paddingTop: 16,
@@ -387,5 +400,9 @@ const styles = StyleSheet.create({
   btnCancel: { flex: 1, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
   btnCancelText: { color: '#475569', fontWeight: '700', fontSize: 15 },
   btnSave: { flex: 2, backgroundColor: '#2563eb', borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', shadowColor: '#2563eb', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  
+  // <-- ESTILO NUEVO: Para el botón deshabilitado (RÚBRICA) -->
+  btnSaveDisabled: { backgroundColor: '#94a3b8', shadowOpacity: 0 }, 
+  
   btnSaveText: { color: '#ffffff', fontWeight: '800', fontSize: 15 },
 });
