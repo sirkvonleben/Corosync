@@ -37,7 +37,7 @@ type EventFormData = z.infer<typeof eventSchema>;
 
 export const NewEventView = () => {
   // <-- NUEVO: Usamos el dispatch del Context para agregar eventos
-  const { dispatch } = useCoroContext();
+  const { addEvent } = useCoroContext();
 
   const { 
     control, 
@@ -83,24 +83,21 @@ export const NewEventView = () => {
     return '#d97706'; 
   };
 
-  const onSubmit = (data: EventFormData) => {
-    // <-- NUEVO: Usamos dispatch con el action type ADD_EVENT
-    dispatch({
-      type: 'ADD_EVENT',
-      payload: {
-        titulo: data.titulo,
-        fecha: data.fecha,
-        hora: data.hora,
-        lugar: data.lugar,
-        tipo: data.tipo,
-        tiempo_liturgico: data.tiempo_liturgico ? (data.tiempo_liturgico as TiempoLiturgico) : undefined,
-        partes_misa: data.tipo === 'Misa' ? (data.partes_misa as ParteMisa[]) : [], 
-        convocados: [], 
-        setlist: [],    
-      }
+const onSubmit = async (data: EventFormData) => { // <-- Agrega 'async' aquí
+    // Usamos la nueva función que apunta a la nube
+    await addEvent({
+      titulo: data.titulo,
+      fecha: data.fecha,
+      hora: data.hora,
+      lugar: data.lugar,
+      tipo: data.tipo,
+      tiempo_liturgico: data.tiempo_liturgico ? (data.tiempo_liturgico as TiempoLiturgico) : undefined,
+      partes_misa: data.tipo === 'Misa' ? (data.partes_misa as ParteMisa[]) : [], 
+      convocados: [], 
+      setlist: [],    
     });
 
-    Alert.alert('Éxito', 'El evento se agendó correctamente.');
+    Alert.alert('Éxito', 'El evento se guardó en la nube correctamente.');
     reset();
   };
 

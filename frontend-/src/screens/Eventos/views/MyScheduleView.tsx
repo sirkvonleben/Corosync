@@ -35,7 +35,7 @@ export const MyScheduleView = () => {
   const [activeFilter, setActiveFilter] = useState('Todos');
   
   // <-- NUEVO: Consumimos el estado global desde Context API
-  const { state, dispatch } = useCoroContext();
+  const { state, deleteEvent } = useCoroContext();
   const allEvents = state.events;
   
   const loggedUserId = 'usr-1';
@@ -115,18 +115,18 @@ export const MyScheduleView = () => {
   };
 
   // <-- NUEVO: Función para confirmar y eliminar (RÚBRICA)
-  const handleDeleteEvent = (id: string, titulo: string) => {
+const handleDeleteEvent = (id: string, titulo: string) => {
     Alert.alert(
       'Eliminar Evento',
-      `¿Estás seguro que deseas eliminar "${titulo}"?`,
+      `¿Estás seguro que deseas eliminar "${titulo}" de la base de datos?`,
       [
         { text: 'Cancelar', style: 'cancel' },
         { 
           text: 'Eliminar', 
           style: 'destructive',
-          onPress: () => {
-            // Disparamos la acción de eliminar al Reducer
-            dispatch({ type: 'DELETE_EVENT', payload: id });
+          onPress: async () => {
+            // Borramos el documento de Firestore
+            await deleteEvent(id);
           } 
         }
       ]
