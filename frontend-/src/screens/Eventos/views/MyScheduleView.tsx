@@ -1,4 +1,4 @@
-// frontend-snc/src/screens/Cronograma/views/MyScheduleView.tsx
+// frontend-snc/src/screens/Eventos/views/MyScheduleView.tsx
 
 import React, { useState, useMemo } from 'react';
 import { 
@@ -13,10 +13,13 @@ import {
   ScrollView
 } from 'react-native';
 import { Calendar, LocaleConfig } from 'react-native-calendars';
+
+// Importaciones de Modelos y Contexto
 import { CoroEvent } from '../../../models/types'; 
 import { useCoroContext } from '../../../context/CoroContext'; 
 
-// <-- NUEVO: Importamos el componente reutilizable
+// Importaciones de Componentes Reutilizables (UI)
+import { FilterChip } from '../../../components/FilterChip';
 import { EventCard } from '../../../components/EventCard'; 
 
 LocaleConfig.locales['es'] = {
@@ -160,15 +163,12 @@ export const MyScheduleView = () => {
         <View style={styles.filtersWrapper}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtersContainer}>
             {filters.map((filter) => (
-              <TouchableOpacity
-                key={filter}
-                style={[styles.filterChip, activeFilter === filter && styles.filterChipActive]}
-                onPress={() => setActiveFilter(filter)}
-              >
-                <Text style={[styles.filterText, activeFilter === filter && styles.filterTextActive]}>
-                  {filter}
-                </Text>
-              </TouchableOpacity>
+              <FilterChip 
+                key={filter} 
+                label={filter} 
+                isActive={activeFilter === filter} 
+                onPress={() => setActiveFilter(filter)} 
+              />
             ))}
           </ScrollView>
         </View>
@@ -210,7 +210,6 @@ export const MyScheduleView = () => {
       <FlatList
         data={filteredAgenda}
         keyExtractor={(item) => item.id}
-        /* <-- NUEVO: Llamamos directamente al Componente Reutilizable --> */
         renderItem={({ item }) => (
           <EventCard evento={item} onDelete={handleDeleteEvent} />
         )}
@@ -223,7 +222,7 @@ export const MyScheduleView = () => {
   );
 };
 
-// Los estilos de la tarjeta fueron removidos de aquí, limpiando la vista
+// Estilos completamente limpios sin residuos de componentes extraídos
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#f8fafc' },
   header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', zIndex: 10 },
@@ -238,10 +237,6 @@ const styles = StyleSheet.create({
   searchInput: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 14, color: '#1e293b', marginBottom: 12 },
   filtersWrapper: { marginBottom: 20 },
   filtersContainer: { gap: 8, paddingRight: 20 },
-  filterChip: { backgroundColor: '#f1f5f9', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: 'transparent' },
-  filterChipActive: { backgroundColor: '#eff6ff', borderColor: '#3b82f6' },
-  filterText: { fontSize: 13, fontWeight: '600', color: '#64748b' },
-  filterTextActive: { color: '#2563eb' },
   agendaTitle: { fontSize: 18, fontWeight: 'bold', color: '#1e293b', marginBottom: 8, textTransform: 'capitalize' },
   emptyStateWrapper: { paddingHorizontal: 20 },
   emptyState: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 16, borderStyle: 'dashed', padding: 32, alignItems: 'center', justifyContent: 'center' },

@@ -1,5 +1,5 @@
 // frontend-snc/src/screens/Eventos/views/NewEventView.tsx
-// verificacion de codigo // SCRUM-48 - verificacion
+
 import React from 'react';
 import { 
   View, 
@@ -14,12 +14,16 @@ import {
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { TiempoLiturgico, TipoEvento, ParteMisa } from '../../../models/types';
 
-// <-- NUEVO: Importamos el Context en lugar de Zustand
+// Importaciones de Modelos y Contexto
+import { TiempoLiturgico, TipoEvento, ParteMisa } from '../../../models/types';
 import { useCoroContext } from '../../../context/CoroContext'; 
 
-// 1. Añadimos el arreglo partes_misa al esquema de Zod
+// <-- NUEVO: Importaciones de Componentes Reutilizables (UI)
+import { CustomButton } from '../../../components/CustomButton';
+import { FilterChip } from '../../../components/FilterChip';
+
+// 1. Esquema de Validación Zod
 const eventSchema = z.object({
   titulo: z.string().min(4, 'El título debe tener al menos 4 caracteres'),
   fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato inválido. Usa YYYY-MM-DD'),
@@ -30,13 +34,12 @@ const eventSchema = z.object({
     'ordinario', 'cuaresma', 'semana_santa', 'pascua', 
     'pentecostes', 'adviento', 'navidad', 'epifania', ''
   ]).optional(),
-  partes_misa: z.array(z.string()).optional(), // Validamos el arreglo de etiquetas
+  partes_misa: z.array(z.string()).optional(), 
 });
 
 type EventFormData = z.infer<typeof eventSchema>;
 
 export const NewEventView = () => {
-  // <-- NUEVO: Usamos el dispatch del Context para agregar eventos
   const { addEvent } = useCoroContext();
 
   const { 
@@ -44,10 +47,10 @@ export const NewEventView = () => {
     handleSubmit, 
     reset,
     watch,
-    formState: { errors, isValid, isDirty } // <-- NUEVO: Extraemos isValid y isDirty para validar el botón
+    formState: { errors, isValid, isDirty } 
   } = useForm<EventFormData>({
     resolver: zodResolver(eventSchema),
-    mode: 'onChange', // <-- NUEVO: Validar en tiempo real mientras el usuario escribe (RÚBRICA)
+    mode: 'onChange', 
     defaultValues: {
       titulo: '',
       fecha: '',
@@ -59,7 +62,6 @@ export const NewEventView = () => {
     },
   });
 
-  // 2. Observamos el tipo de evento en tiempo real para la lógica condicional
   const tipoEventoSeleccionado = watch('tipo');
 
   const tiemposLiturgicos: { label: string, value: TiempoLiturgico }[] = [
@@ -71,7 +73,6 @@ export const NewEventView = () => {
     { label: 'Navidad', value: 'navidad' },
   ];
 
-  // Catálogo de partes litúrgicas disponibles
   const partesDisponibles: ParteMisa[] = [
     'Entrada', 'Piedad', 'Gloria', 'Aleluya', 
     'Comunión', 'Salida', 'Adoración', 'Ordinario'
@@ -83,8 +84,7 @@ export const NewEventView = () => {
     return '#d97706'; 
   };
 
-const onSubmit = async (data: EventFormData) => { // <-- Agrega 'async' aquí
-    // Usamos la nueva función que apunta a la nube
+  const onSubmit = async (data: EventFormData) => { 
     await addEvent({
       titulo: data.titulo,
       fecha: data.fecha,
@@ -134,7 +134,7 @@ const onSubmit = async (data: EventFormData) => { // <-- Agrega 'async' aquí
               name="titulo"
               render={({ field: { onChange, value } }) => (
                 <TextInput
-                  style={[styles.input, errors.titulo && styles.inputError]} // <-- Borde rojo si hay error (RÚBRICA)
+                  style={[styles.input, errors.titulo && styles.inputError]} 
                   placeholder="Ej. Misa Dominical, Retiro..."
                   placeholderTextColor="#94a3b8"
                   value={value}
@@ -142,7 +142,6 @@ const onSubmit = async (data: EventFormData) => { // <-- Agrega 'async' aquí
                 />
               )}
             />
-            {/* <-- NUEVO: Texto rojo de error debajo del input (RÚBRICA) --> */}
             {errors.titulo && <Text style={styles.errorText}>{errors.titulo.message}</Text>}
           </View>
 
@@ -246,27 +245,27 @@ const onSubmit = async (data: EventFormData) => { // <-- Agrega 'async' aquí
               control={control}
               name="tiempo_liturgico"
               render={({ field: { onChange, value } }) => (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
-                  {tiemposLiturgicos.map((item) => {
-                    const isSelected = value === item.value;
-                    return (
-                      <TouchableOpacity
-                        key={item.value}
-                        onPress={() => onChange(item.value)}
-                        style={[styles.chip, isSelected && styles.chipSelected]}
-                      >
-                        <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                          {item.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+                <ScrollView 
+                  horizontal 
+                  showsHorizontalScrollIndicator={false} 
+                  style={styles.chipsScroll}
+                  contentContainerStyle={{ gap: 8 }} // Añadimos gap para separar los chips
+                >
+                  {tiemposLiturgicos.map((item) => (
+                    /* <-- NUEVO: Componente Reutilizable FilterChip --> */
+                    <FilterChip
+                      key={item.value}
+                      label={item.label}
+                      isActive={value === item.value}
+                      onPress={() => onChange(item.value)}
+                    />
+                  ))}
                 </ScrollView>
               )}
             />
           </View>
 
-          {/* 3. LÓGICA CONDICIONAL: Solo renderiza si es "Misa" */}
+          {/* LÓGICA CONDICIONAL: Solo renderiza si es "Misa" */}
           {tipoEventoSeleccionado === 'Misa' && (
             <View style={styles.liturgyPartsContainer}>
               <Text style={styles.label}>Estructura (Partes de la Misa)</Text>
@@ -278,7 +277,6 @@ const onSubmit = async (data: EventFormData) => { // <-- Agrega 'async' aquí
                 render={({ field: { onChange, value } }) => {
                   const selecciones = value || [];
 
-                  // Función para agregar o quitar partes del arreglo
                   const toggleParte = (parte: string) => {
                     if (selecciones.includes(parte)) {
                       onChange(selecciones.filter((p) => p !== parte));
@@ -313,24 +311,28 @@ const onSubmit = async (data: EventFormData) => { // <-- Agrega 'async' aquí
         </View>
       </ScrollView>
 
+      {/* <-- NUEVO: Uso de CustomButton en la barra inferior --> */}
       <View style={styles.bottomBar}>
-        <TouchableOpacity style={styles.btnCancel} onPress={() => reset()}>
-          <Text style={styles.btnCancelText}>Cancelar</Text>
-        </TouchableOpacity>
+        <CustomButton 
+          title="Cancelar" 
+          variant="secondary" 
+          onPress={() => reset()} 
+          style={{ flex: 1 }} 
+        />
 
-        {/* <-- NUEVO: Botón Deshabilitado si el form es inválido (RÚBRICA) --> */}
-        <TouchableOpacity 
-          style={[styles.btnSave, (!isValid || !isDirty) && styles.btnSaveDisabled]} 
-          onPress={handleSubmit(onSubmit)}
-          disabled={!isValid || !isDirty} // Deshabilita interacciones
-        >
-          <Text style={styles.btnSaveText}>✓ Agendar Evento</Text>
-        </TouchableOpacity>
+        <CustomButton 
+          title="✓ Agendar Evento" 
+          variant="primary" 
+          onPress={handleSubmit(onSubmit)} 
+          disabled={!isValid || !isDirty} 
+          style={{ flex: 2 }} 
+        />
       </View>
     </SafeAreaView>
   );
 };
 
+// Estilos completamente limpios sin residuos de componentes extraídos
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#f8fafc' },
   header: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', zIndex: 10 },
@@ -353,53 +355,15 @@ const styles = StyleSheet.create({
   inputError: { borderColor: '#ef4444', backgroundColor: '#fef2f2' },
   errorText: { color: '#ef4444', fontSize: 11, fontWeight: '600', marginTop: 4, marginLeft: 4 },
   chipsScroll: { flexDirection: 'row', marginTop: 4 },
-  chip: { paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#f1f5f9', borderRadius: 12, marginRight: 10, borderWidth: 1, borderColor: '#e2e8f0' },
-  chipSelected: { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' },
-  chipText: { fontSize: 14, fontWeight: '700', color: '#64748b' },
-  chipTextSelected: { color: '#2563eb' },
   segmentedControl: { flexDirection: 'row', backgroundColor: '#f1f5f9', padding: 4, borderRadius: 12, marginTop: 4 },
   segmentBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
   segmentBtnSelected: { backgroundColor: '#ffffff', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
   segmentBtnText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
-  liturgyPartsContainer: {
-    marginTop: 8,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-  },
-  wrapContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  partChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
-  },
-  partChipSelected: {
-    backgroundColor: '#f0fdf4',
-    borderColor: '#86efac',
-  },
-  partChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  partChipTextSelected: {
-    color: '#166534',
-    fontWeight: '700',
-  },
+  liturgyPartsContainer: { marginTop: 8, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  wrapContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  partChip: { paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8 },
+  partChipSelected: { backgroundColor: '#f0fdf4', borderColor: '#86efac' },
+  partChipText: { fontSize: 13, fontWeight: '600', color: '#475569' },
+  partChipTextSelected: { color: '#166534', fontWeight: '700' },
   bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', padding: 16, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: '#e2e8f0', gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 10 },
-  btnCancel: { flex: 1, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
-  btnCancelText: { color: '#475569', fontWeight: '700', fontSize: 15 },
-  btnSave: { flex: 2, backgroundColor: '#2563eb', borderRadius: 14, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', shadowColor: '#2563eb', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
-  
-  // <-- ESTILO NUEVO: Para el botón deshabilitado (RÚBRICA) -->
-  btnSaveDisabled: { backgroundColor: '#94a3b8', shadowOpacity: 0 }, 
-  
-  btnSaveText: { color: '#ffffff', fontWeight: '800', fontSize: 15 },
 });
