@@ -46,6 +46,7 @@ export interface CoroEvent {
   fecha: string; 
   hora: string;
   lugar: string;
+  descripcion?: string;
   tiempo_liturgico?: TiempoLiturgico; 
   partes_misa?: ParteMisa[]; 
   notas_descripcion?: string;

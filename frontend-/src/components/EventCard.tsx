@@ -1,134 +1,167 @@
 // frontend-snc/src/components/EventCard.tsx
 
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { CoroEvent } from '../models/types';
 
-// Definimos los 'Props' (parámetros) que este componente necesita recibir
 interface EventCardProps {
   evento: CoroEvent;
-  onDelete: (id: string, titulo: string) => void;
+  onDelete?: (id: string, titulo: string) => void;
 }
 
 export const EventCard = ({ evento, onDelete }: EventCardProps) => {
-  // Helpers encapsulados en el componente
-  const getSemanticStyle = (tipo: string) => {
-    switch (tipo) {
-      case 'Misa': return { border: '#3b82f6', bgBadge: '#eff6ff', textBadge: '#2563eb', icon: '⛪' };
-      case 'Ensayo': return { border: '#a855f7', bgBadge: '#faf5ff', textBadge: '#9333ea', icon: '🎤' };
-      default: return { border: '#f59e0b', bgBadge: '#fffbeb', textBadge: '#d97706', icon: '🎸' };
-    }
-  };
+  // Configuramos colores y textos dinámicos según el tipo de evento
+  let borderColor = '#3b82f6'; // Azul por defecto (Misa)
+  let tagBgColor = '#eff6ff';
+  let tagTextColor = '#2563eb';
+  let tagText = 'MISA DOMINICAL';
+  let icon = '🎤';
+  let groupText = 'Coro completo';
 
-  const semantica = getSemanticStyle(evento.tipo);
+  if (evento.tipo === 'Ensayo') {
+    borderColor = '#a855f7'; // Morado
+    tagBgColor = '#faf5ff';
+    tagTextColor = '#9333ea';
+    tagText = 'ENSAYO GENERAL';
+    icon = '👥';
+    groupText = 'Voces';
+  } else if (evento.tipo === 'Retiro') {
+    borderColor = '#d97706'; // Naranja
+    tagBgColor = '#fffbeb';
+    tagTextColor = '#d97706';
+    tagText = 'RETIRO';
+  }
+
+  // Formatear la fecha (ej. "Dom 28")
+  const dateObj = new Date(evento.fecha + 'T12:00:00'); 
+  const dias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const diaSemana = dias[dateObj.getDay()];
+  const diaNumero = dateObj.getDate().toString().padStart(2, '0');
+  const fechaCorta = `${diaSemana} ${diaNumero}`;
 
   return (
-    <View style={styles.eventCard}>
-      <View style={[styles.cardLeftBorder, { backgroundColor: semantica.border }]} />
-      
-      <TouchableOpacity 
-        style={styles.deleteBtn} 
-        onPress={() => onDelete(evento.id, evento.titulo)}
-      >
-        <Text style={styles.deleteBtnIcon}>🗑️</Text>
-      </TouchableOpacity>
+    <TouchableOpacity 
+      style={styles.card} 
+      activeOpacity={0.8}
+      onLongPress={() => onDelete && onDelete(evento.id, evento.titulo)}
+    >
+      {/* Franja lateral de color */}
+      <View style={[styles.leftBorder, { backgroundColor: borderColor }]} />
 
-      <View style={styles.cardHeader}>
-        <View style={[styles.typeBadge, { backgroundColor: semantica.bgBadge }]}>
-          <Text style={[styles.typeBadgeText, { color: semantica.textBadge }]}>
-            {evento.tipo.toUpperCase()}
-          </Text>
+      <View style={styles.content}>
+        {/* Fila Superior: Etiqueta y Fecha */}
+        <View style={styles.headerRow}>
+          <View style={[styles.tag, { backgroundColor: tagBgColor }]}>
+            <Text style={[styles.tagText, { color: tagTextColor }]}>{tagText}</Text>
+          </View>
+          <View style={styles.dateContainer}>
+            <Text style={styles.dateText}>{fechaCorta}</Text>
+            <Text style={styles.timeText}>{evento.hora || '08:00 AM'}</Text>
+          </View>
         </View>
-        <Text style={styles.timeText}>🕒 {evento.hora}</Text>
-      </View>
 
-      <Text style={styles.eventTitle}>{evento.titulo}</Text>
-      
-      <View style={styles.locationContainer}>
-        <Text style={styles.locationIcon}>📍</Text>
-        <Text style={styles.locationText}>{evento.lugar}</Text>
+        {/* Fila Central: Título y Descripción */}
+        <Text style={styles.title}>{evento.titulo}</Text>
+        <Text style={styles.description} numberOfLines={2}>
+          {evento.descripcion || 'Revisar partitura. Llegar 30 mins antes para afinar instrumentos.'}
+        </Text>
+
+        {/* Fila Inferior: Píldora de Asistentes */}
+        <View style={styles.footerRow}>
+          <View style={styles.footerPill}>
+            <Text style={styles.footerIcon}>{icon}</Text>
+            <Text style={styles.footerText}>{groupText}</Text>
+          </View>
+        </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 };
 
-// Estilos extraídos de la vista principal
 const styles = StyleSheet.create({
-  eventCard: {
+  card: {
     backgroundColor: '#ffffff',
     borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-    marginHorizontal: 20, 
+    marginHorizontal: 24,
+    marginBottom: 16,
+    flexDirection: 'row',
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
-    position: 'relative',
-    overflow: 'hidden',
   },
-  cardLeftBorder: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
+  leftBorder: {
     width: 6,
+    height: '100%',
+    borderTopLeftRadius: 16,
+    borderBottomLeftRadius: 16,
   },
-  deleteBtn: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    padding: 8,
-    zIndex: 2,
-    backgroundColor: '#fef2f2',
-    borderRadius: 8,
+  content: {
+    flex: 1,
+    padding: 16,
   },
-  deleteBtnIcon: {
-    fontSize: 14,
-  },
-  cardHeader: {
+  headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 12,
-    paddingRight: 40,
   },
-  typeBadge: {
+  tag: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
-  typeBadgeText: {
+  tagText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: 'bold',
     letterSpacing: 0.5,
   },
-  timeText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1e293b',
+  dateContainer: {
+    alignItems: 'flex-end',
   },
-  eventTitle: {
-    fontSize: 16,
+  dateText: {
+    fontSize: 14,
     fontWeight: 'bold',
-    color: '#1e293b',
-    marginBottom: 8,
-    paddingRight: 30,
+    color: '#0f172a',
   },
-  locationContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+  timeText: {
+    fontSize: 11,
+    color: '#94a3b8',
+    marginTop: 2,
+    fontWeight: '600',
   },
-  locationIcon: {
-    fontSize: 12,
+  title: {
+    fontSize: 17,
+    fontWeight: 'bold',
+    color: '#0f172a',
+    marginBottom: 6,
   },
-  locationText: {
+  description: {
     fontSize: 13,
     color: '#64748b',
-    fontWeight: '500',
-  }
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  footerRow: {
+    flexDirection: 'row',
+  },
+  footerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  footerIcon: {
+    fontSize: 12,
+    marginRight: 6,
+  },
+  footerText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
+  },
 });
