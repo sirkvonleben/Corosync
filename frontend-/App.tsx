@@ -5,20 +5,17 @@ import { StyleSheet, Text, View } from 'react-native';
 
 // Importamos el Provider que acabamos de crear
 import { CoroProvider } from './src/context/CoroContext';
+import { MyScheduleView } from './src/screens/Eventos/views/MyScheduleView';
 
 export default function App() {
   return (
     // 1. Envolvemos todo con nuestro CoroProvider
     <CoroProvider>
-      {/* 2. Luego va el contenedor de navegación */}
+      {/* 2. Luego va el contenido de navegación */}
       <NavigationContainer>
         
         {/* 3. Tu contenido principal o Stacks irán aquí */}
-        <View style={styles.container}>
-          <Text>¡Provider configurado correctamente!</Text>
-          <StatusBar style="auto" />
-        </View>
-
+<MyScheduleView />
       </NavigationContainer>
     </CoroProvider>
   );
