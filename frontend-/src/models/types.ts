@@ -6,15 +6,19 @@ export interface User {
   id: string;
   nombre: string;
   apellido: string;
-  fecha_nacimiento: string; 
+  fecha_nacimiento: string;
   es_cantante: boolean;
   es_musico: boolean;
-  rol?: string;
-  rol_calculado: RolCalculado;
-  instrumento?: string; 
+  rol_calculado: string;
+  instrumento?: string | null;
+  coro?: string | null; 
+  correo?: string;      
+  password?: string;    
+  directorId?: string;
 }
 
 export type TipoEvento = 'Misa' | 'Ensayo' | 'Retiro';
+export type ParteMisa = 'Entrada' | 'Piedad' | 'Gloria' | 'Aleluya' | 'Comunión' | 'Salida' | 'Adoración' | 'Ordinario';
 
 export type TiempoLiturgico = 
   | 'ordinario' 
@@ -26,42 +30,39 @@ export type TiempoLiturgico =
   | 'navidad' 
   | 'epifania';
 
-export type ParteMisa = 
-  | 'Entrada' 
-  | 'Piedad' 
-  | 'Gloria' 
-  | 'Aleluya' 
-  | 'Comunión' 
-  | 'Salida' 
-  | 'Adoración' 
-  | 'Ordinario';
-
-// <-- NUEVO: Tipos estrictos para la asistencia
 export type EstadoAsistencia = 'presente' | 'ausente' | 'justificado';
 
 export interface CoroEvent {
   id: string;
   titulo: string;
-  tipo: TipoEvento;
   fecha: string; 
   hora: string;
-  lugar: string;
+  coro?: string; // <--- ¡AQUÍ ESTABA EL ERROR! Ya está en minúscula ("coro")
   descripcion?: string;
-  tiempo_liturgico?: TiempoLiturgico; 
+  tipo: TipoEvento;
+  tiempo_liturgico?: string | null;
   partes_misa?: ParteMisa[]; 
   notas_descripcion?: string;
   convocados: string[]; 
   setlist: string[]; 
-  // <-- NUEVO: Diccionario que mapea ID del usuario con su estado
+  directorId?: string;
   asistencia?: Record<string, EstadoAsistencia>; 
 }
 
 export interface Song {
   id: string;
   titulo: string;
-  autor?: string;
-  tono: string; 
-  bpm?: string; 
-  enlace?: string; 
-  letra: string; 
+  artista?: string;
+  tono?: string;
+  etiquetas?: ParteMisa[]; 
+  letra?: string;
+  enlace_youtube?: string;
+  directorId?: string;
+}
+
+export interface Coro {
+  id: string;
+  nombre: string;
+  direccion?: string;
+  directorId?: string;
 }

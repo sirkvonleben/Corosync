@@ -1,79 +1,89 @@
 // frontend-snc/src/screens/Eventos/views/MyScheduleView.tsx
 
-import React, { useMemo } from 'react';
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  StyleSheet, 
-  SafeAreaView, 
-  FlatList, 
-  Alert,
-  Platform,
-  StatusBar // <-- IMPORTADO PARA SOLUCIONAR EL CHOQUE CON LA INTERFAZ
-} from 'react-native';
+import React, { useMemo, useState, useCallback, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, FlatList, Alert, Platform, StatusBar, ScrollView } from 'react-native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+
 import { useCoroContext } from '../../../context/CoroContext'; 
 import { EventCard } from '../../../components/EventCard'; 
+import { FilterChip } from '../../../components/FilterChip'; 
+import { auth } from '../../../config/firebase'; 
+import { CoroEvent } from '../../../models/types';
 
-interface MyScheduleViewProps {
-  userName?: string;
-}
-
-export const MyScheduleView = ({ userName = 'Usuario' }: MyScheduleViewProps) => {
-  const { state, deleteEvent } = useCoroContext();
+export const MyScheduleView = () => {
+  const { state, deleteEvent, role, loggedUserData, reloadSession } = useCoroContext();
+  const navigation = useNavigation<any>(); 
   const allEvents = state.events;
-  const loggedUserId = 'usr-1';
+  
+  const [activeFilter, setActiveFilter] = useState('Todos');
 
-  // Filtrar y ordenar eventos del más próximo al más lejano
+  // Asegura que siempre lea quién está logueado al enfocar la pantalla
+  useFocusEffect(useCallback(() => { reloadSession(); }, []));
+
+  // Lógica inteligente para el nombre y avatar
+  const [dirName, setDirName] = useState('Director');
+  useEffect(() => {
+    if(role === 'director' && auth.currentUser) {
+      AsyncStorage.getItem(`@admin_profile_${auth.currentUser.uid}`).then(d => { if(d) setDirName(JSON.parse(d).name); });
+    }
+  }, [role]);
+
+  const displayName = role === 'integrante' ? loggedUserData?.nombre : dirName;
+
+  // 👇 DOBLE FILTRO ESTRICTO PARA EL INTEGRANTE 👇
   const userEvents = useMemo(() => {
-    return allEvents
-      .filter((evento) => evento.convocados?.includes(loggedUserId))
-      .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
-  }, [allEvents]);
+    let filtered = [...allEvents]; 
+    if (role === 'integrante' && loggedUserData) {
+      filtered = filtered.filter(e => 
+        e.convocados?.includes(loggedUserData.id) && 
+        e.coro === loggedUserData.coro // <-- EXIGE QUE EL CORO COINCIDA
+      );
+    }
+    if (activeFilter !== 'Todos') filtered = filtered.filter(e => e.tipo === activeFilter);
+    return filtered.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
+  }, [allEvents, activeFilter, role, loggedUserData]);
 
   const handleDeleteEvent = (id: string, titulo: string) => {
-    Alert.alert(
-      'Eliminar Evento',
-      `¿Estás seguro que deseas eliminar "${titulo}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: () => deleteEvent(id) }
-      ]
-    );
+    Alert.alert('Eliminar Evento', `¿Estás seguro que deseas eliminar "${titulo}"?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Eliminar', style: 'destructive', onPress: () => deleteEvent(id) }
+    ]);
   };
 
-  // <-- LÓGICA INTELIGENTE PARA LA NOTIFICACIÓN -->
   const getNextEventText = () => {
-    if (userEvents.length === 0) return null; // Si no hay eventos, retorna null
+    let upcomingEvents = [...allEvents];
     
-    const nextEvent = userEvents[0]; // Toma el evento más cercano
+    // 👇 DOBLE FILTRO TAMBIÉN PARA LA NOTIFICACIÓN 👇
+    if (role === 'integrante' && loggedUserData) {
+      upcomingEvents = upcomingEvents.filter(e => 
+        e.convocados?.includes(loggedUserData.id) && 
+        e.coro === loggedUserData.coro
+      );
+    }
+    
+    upcomingEvents.sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
+    if (upcomingEvents.length === 0) return null; 
+    
+    const nextEvent = upcomingEvents[0]; 
     const dateObj = new Date(nextEvent.fecha + 'T12:00:00');
     const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-    const diaSemana = dias[dateObj.getDay()];
-    const diaNumero = dateObj.getDate();
-    
-    return `🔔 Próxima ${nextEvent.tipo.toLowerCase()} - ${diaSemana} ${diaNumero}`;
+    return `🔔 Próxima ${nextEvent.tipo.toLowerCase()} - ${dias[dateObj.getDay()]} ${dateObj.getDate()}`;
   };
 
   const nextEventText = getNextEventText();
 
   const renderHeader = () => (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.agendaTitle}>Próximos eventos</Text>
-      <TouchableOpacity>
-        <Text style={styles.linkText}>Ver todos</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-  const renderEmptyState = () => (
-    <View style={styles.emptyStateWrapper}>
-      <View style={styles.emptyState}>
-        <Text style={styles.emptyStateIcon}>📅</Text>
-        <Text style={styles.emptyStateText}>
-          No tienes eventos próximos programados.
-        </Text>
+    <View style={styles.headerWrapper}>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.agendaTitle}>Próximos eventos</Text>
+        <TouchableOpacity><Text style={styles.linkText}>Ver todos</Text></TouchableOpacity>
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtersContainer}>
+        {['Todos', 'Misa', 'Ensayo', 'Retiro'].map((filter) => (
+          <FilterChip key={filter} label={filter} isActive={activeFilter === filter} onPress={() => setActiveFilter(filter)} />
+        ))}
+      </ScrollView>
     </View>
   );
 
@@ -82,37 +92,43 @@ export const MyScheduleView = ({ userName = 'Usuario' }: MyScheduleViewProps) =>
       <View style={styles.header}>
         <View style={styles.topNavbar}>
           <View style={styles.logoContainer}>
-            <View style={styles.logoIconBg}>
-              <Text style={styles.logoIconText}>🎵</Text>
-            </View>
+            <View style={styles.logoIconBg}><Text style={styles.logoIconText}>🎵</Text></View>
             <Text style={styles.logoText}>CoroSync</Text>
           </View>
           <View style={styles.actionIcons}>
-            <TouchableOpacity style={styles.iconBtn}><Text style={{fontSize: 16}}>👥</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.iconBtn}><Text style={{fontSize: 16}}>👤</Text></TouchableOpacity>
+            {role === 'director' && (
+              <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Members')}><Text style={{fontSize: 16}}>👥</Text></TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Profile')}><Text style={{fontSize: 16}}>👤</Text></TouchableOpacity>
           </View>
         </View>
 
         <View style={styles.greetingContainer}>
-          <Text style={styles.greetingText}>Hola {userName}, 👋</Text>
-          
-          {/* Solo se renderiza si nextEventText tiene contenido */}
+          <Text style={styles.greetingText}>Hola {displayName}, 👋</Text>
           {nextEventText && (
-            <View style={styles.notificationPill}>
-              <Text style={styles.notificationText}>{nextEventText}</Text>
-            </View>
+            <View style={styles.notificationPill}><Text style={styles.notificationText}>{nextEventText}</Text></View>
           )}
         </View>
       </View>
 
       <FlatList
-        data={userEvents}
-        keyExtractor={(item) => item.id}
+        data={userEvents} keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <EventCard evento={item} onDelete={handleDeleteEvent} />
+          <EventCard 
+            evento={item} onDelete={handleDeleteEvent} 
+            onEdit={(e) => navigation.navigate('NewEvent', { eventoToEdit: e })} 
+            isDirector={role === 'director'} 
+          />
         )}
         ListHeaderComponent={renderHeader}
-        ListEmptyComponent={renderEmptyState}
+        ListEmptyComponent={
+          <View style={styles.emptyStateWrapper}>
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyStateIcon}>📅</Text>
+              <Text style={styles.emptyStateText}>No tienes eventos programados para esta categoría.</Text>
+            </View>
+          </View>
+        }
         contentContainerStyle={styles.flatListContent}
         showsVerticalScrollIndicator={false}
       />
@@ -121,7 +137,6 @@ export const MyScheduleView = ({ userName = 'Usuario' }: MyScheduleViewProps) =>
 };
 
 const styles = StyleSheet.create({
-  // Se agregó el paddingTop dinámico para evitar chocar con la barra de hora/batería de Android
   safeArea: { flex: 1, backgroundColor: '#f8fafc', paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 },
   header: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 10, backgroundColor: '#f8fafc', zIndex: 10 },
   topNavbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
@@ -136,9 +151,11 @@ const styles = StyleSheet.create({
   notificationPill: { backgroundColor: '#eff6ff', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, alignSelf: 'flex-start' },
   notificationText: { color: '#2563eb', fontWeight: '700', fontSize: 13 },
   flatListContent: { paddingBottom: 100 }, 
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 24, marginBottom: 16, marginTop: 10 },
+  headerWrapper: { marginBottom: 16 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 24, marginBottom: 12, marginTop: 10 },
   agendaTitle: { fontSize: 18, fontWeight: 'bold', color: '#1e293b' },
   linkText: { fontSize: 14, fontWeight: '600', color: '#2563eb' },
+  filtersContainer: { gap: 8, paddingHorizontal: 24, paddingBottom: 8 }, 
   emptyStateWrapper: { paddingHorizontal: 24, marginTop: 20 },
   emptyState: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 16, borderStyle: 'dashed', padding: 32, alignItems: 'center', justifyContent: 'center' },
   emptyStateIcon: { fontSize: 32, marginBottom: 12, opacity: 0.5 },

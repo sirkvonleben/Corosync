@@ -4,9 +4,8 @@ import { initializeApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 
-// Las credenciales exactas de tu proyecto CoroSync
 const firebaseConfig = {
-  apiKey: "AIzaSyAEnkwBHp-qbhGLBfRPwN5EODZkXilTmEU",
+  apiKey: "AIzaSyAENkw0Hp-qbhGlBfRPwNSEODZKXiLtmEU",
   authDomain: "corosyncb.firebaseapp.com",
   projectId: "corosyncb",
   storageBucket: "corosyncb.firebasestorage.app",
@@ -14,7 +13,7 @@ const firebaseConfig = {
   appId: "1:52657957462:web:33158dd2d3b6e39df369f7"
 };
 
-// Inicializamos la conexión con Firebase
+// Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
 // Exportamos los servicios que usaremos en la app
