@@ -53,10 +53,12 @@ export interface Song {
   id: string;
   titulo: string;
   artista?: string;
-  tono?: string;
-  etiquetas?: ParteMisa[]; 
-  letra?: string;
-  enlace_youtube?: string;
+  tonoBase?: string;       // Ej: "C", "D", "Re Mayor"
+  bpm?: string | number;   // Ej: 110
+  etiquetas?: ParteMisa[]; // ['Entrada', 'Comunión', etc.]
+  letra?: string;          // Aquí guardaremos el texto procesado o raw
+  audioUrl?: string;       // URL del archivo subido
+  hasChords?: boolean;     // Para saber si usamos el motor de acordes
   directorId?: string;
 }
 

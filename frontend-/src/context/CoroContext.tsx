@@ -14,12 +14,7 @@ type CoroAction =
   | { type: 'SET_EVENTS'; payload: CoroEvent[] } 
   | { type: 'SET_USERS'; payload: User[] }
   | { type: 'SET_COROS'; payload: Coro[] }
-  | { type: 'ADD_USER'; payload: Omit<User, 'id'> }
-  | { type: 'DELETE_USER'; payload: string }
-  | { type: 'ADD_EVENT'; payload: Omit<CoroEvent, 'id'> }
-  | { type: 'DELETE_EVENT'; payload: string }
-  | { type: 'ADD_SONG'; payload: Omit<Song, 'id'> }
-  | { type: 'DELETE_SONG'; payload: string };
+  | { type: 'SET_SONGS'; payload: Song[] }; // <-- NUEVO
 
 const initialState: CoroState = { users: [], events: [], songs: [], coros: [] };
 
@@ -29,6 +24,7 @@ const coroReducer = (state: CoroState, action: CoroAction): CoroState => {
     case 'SET_EVENTS': return { ...state, events: action.payload };
     case 'SET_USERS': return { ...state, users: action.payload };
     case 'SET_COROS': return { ...state, coros: action.payload };
+    case 'SET_SONGS': return { ...state, songs: action.payload }; // <-- NUEVO
     default: return state;
   }
 };
@@ -41,6 +37,7 @@ export const CoroContext = createContext<{
   addEvent: (evento: Omit<CoroEvent, 'id'>) => Promise<void>; deleteEvent: (id: string) => Promise<void>; updateEvent: (id: string, data: any) => Promise<void>;
   addUser: (user: Omit<User, 'id'>) => Promise<void>; updateUser: (id: string, data: any) => Promise<void>; deleteUser: (id: string) => Promise<void>;
   addCoro: (coro: Omit<Coro, 'id'>) => Promise<void>; updateCoro: (id: string, data: any) => Promise<void>; deleteCoro: (id: string) => Promise<void>;
+  addSong: (song: Omit<Song, 'id'>) => Promise<void>; updateSong: (id: string, data: any) => Promise<void>; deleteSong: (id: string) => Promise<void>; // <-- NUEVO
 } | undefined>(undefined);
 
 export const CoroProvider = ({ children }: { children: ReactNode }) => {
@@ -48,7 +45,6 @@ export const CoroProvider = ({ children }: { children: ReactNode }) => {
   const [isReady, setIsReady] = useState(false);
   const [currentUid, setCurrentUid] = useState<string | null>(null);
   
-  // 👇 NUEVOS ESTADOS DE SESIÓN 👇
   const [role, setRole] = useState<'director' | 'integrante' | null>(null);
   const [loggedUserData, setLoggedUserData] = useState<User | null>(null);
 
@@ -63,7 +59,7 @@ export const CoroProvider = ({ children }: { children: ReactNode }) => {
         setRole('integrante'); setCurrentUid(integrante.directorId); setLoggedUserData(integrante);
       } else {
         setRole(null); setCurrentUid(null); setLoggedUserData(null);
-        dispatch({ type: 'SET_EVENTS', payload: [] }); dispatch({ type: 'SET_USERS', payload: [] }); dispatch({ type: 'SET_COROS', payload: [] });
+        dispatch({ type: 'SET_EVENTS', payload: [] }); dispatch({ type: 'SET_USERS', payload: [] }); dispatch({ type: 'SET_COROS', payload: [] }); dispatch({ type: 'SET_SONGS', payload: [] });
       }
     }
   };
@@ -80,7 +76,10 @@ export const CoroProvider = ({ children }: { children: ReactNode }) => {
     const unsubEvents = onSnapshot(query(collection(db, 'events'), where('directorId', '==', currentUid)), (snapshot) => dispatch({ type: 'SET_EVENTS', payload: snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as CoroEvent[] }));
     const unsubUsers = onSnapshot(query(collection(db, 'users'), where('directorId', '==', currentUid)), (snapshot) => dispatch({ type: 'SET_USERS', payload: snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as User[] }));
     const unsubCoros = onSnapshot(query(collection(db, 'coros'), where('directorId', '==', currentUid)), (snapshot) => dispatch({ type: 'SET_COROS', payload: snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Coro[] }));
-    return () => { unsubEvents(); unsubUsers(); unsubCoros(); };
+    // 👇 NUEVO: DESCARGAR CANCIONES 👇
+    const unsubSongs = onSnapshot(query(collection(db, 'songs'), where('directorId', '==', currentUid)), (snapshot) => dispatch({ type: 'SET_SONGS', payload: snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Song[] }));
+    
+    return () => { unsubEvents(); unsubUsers(); unsubCoros(); unsubSongs(); };
   }, [currentUid]);
 
   const addEvent = async (e: Omit<CoroEvent, 'id'>) => { if(currentUid) await addDoc(collection(db, 'events'), { ...e, directorId: currentUid }); };
@@ -95,8 +94,13 @@ export const CoroProvider = ({ children }: { children: ReactNode }) => {
   const updateCoro = async (id: string, d: any) => { await updateDoc(doc(db, 'coros', id), d); };
   const deleteCoro = async (id: string) => { await deleteDoc(doc(db, 'coros', id)); };
 
+  // 👇 NUEVO: FUNCIONES DE CANCIONES 👇
+  const addSong = async (s: Omit<Song, 'id'>) => { if(currentUid) await addDoc(collection(db, 'songs'), { ...s, directorId: currentUid }); };
+  const updateSong = async (id: string, d: any) => { await updateDoc(doc(db, 'songs', id), d); };
+  const deleteSong = async (id: string) => { await deleteDoc(doc(db, 'songs', id)); };
+
   if (!isReady) return null; 
-  return <CoroContext.Provider value={{ state, dispatch, role, loggedUserData, reloadSession, addEvent, deleteEvent, updateEvent, addUser, updateUser, deleteUser, addCoro, updateCoro, deleteCoro }}>{children}</CoroContext.Provider>;
+  return <CoroContext.Provider value={{ state, dispatch, role, loggedUserData, reloadSession, addEvent, deleteEvent, updateEvent, addUser, updateUser, deleteUser, addCoro, updateCoro, deleteCoro, addSong, updateSong, deleteSong }}>{children}</CoroContext.Provider>;
 };
 
 export const useCoroContext = () => {

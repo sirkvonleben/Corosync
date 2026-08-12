@@ -130,8 +130,29 @@ export const MyScheduleView = () => {
           </View>
         }
         contentContainerStyle={styles.flatListContent}
+
+
+
+
+
+        
         showsVerticalScrollIndicator={false}
+
+        
       />
+
+{/* Añade esto justo debajo del FlatList */}
+      {role === 'director' && (
+        <TouchableOpacity 
+          style={styles.fabContainer} 
+          activeOpacity={0.9} 
+          onPress={() => navigation.navigate('NewEvent')}
+        >
+          <View style={styles.fab}><Text style={styles.fabText}>+</Text></View>
+        </TouchableOpacity>
+      )}
+
+
     </SafeAreaView>
   );
 };
@@ -159,5 +180,8 @@ const styles = StyleSheet.create({
   emptyStateWrapper: { paddingHorizontal: 24, marginTop: 20 },
   emptyState: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 16, borderStyle: 'dashed', padding: 32, alignItems: 'center', justifyContent: 'center' },
   emptyStateIcon: { fontSize: 32, marginBottom: 12, opacity: 0.5 },
-  emptyStateText: { fontSize: 14, color: '#64748b', textAlign: 'center', fontWeight: '500' }
+  emptyStateText: { fontSize: 14, color: '#64748b', textAlign: 'center', fontWeight: '500' },
+ fabContainer: { position: 'absolute', bottom: -20, alignSelf: 'center', zIndex: 20 },
+  fab: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center', shadowColor: '#2563eb', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 8 },
+  fabText: { color: '#ffffff', fontSize: 36, fontWeight: '300', marginTop: -4 },
 });

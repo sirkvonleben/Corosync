@@ -1,274 +1,221 @@
 // frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx
-// logica scrum 68 ya implementada
-import React, { useState, useRef, useEffect } from 'react'; // <-- IMPORTAMOS useEffect
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  ScrollView, 
-  StyleSheet,
-  SafeAreaView,
-  Linking,
-  Alert,
-  Switch,
-  NativeSyntheticEvent, // <-- Tipado para el evento de scroll
-  NativeScrollEvent
-} from 'react-native';
-import { useRoute, useNavigation } from '@react-navigation/native';
-import Slider from '@react-native-community/slider';
-import { useCoroStore } from '../../../store/useCoroStore';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, ScrollView, Platform, StatusBar, Switch, Alert } from 'react-native';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { Audio } from 'expo-av';
+
+import { Song } from '../../../models/types';
+import { useCoroContext } from '../../../context/CoroContext';
+
+// Escala cromática para transposición matemática
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+// Función de transposición
+const transposeChord = (chord: string, originalTone: string, targetTone: string) => {
+  if (!originalTone || !targetTone || originalTone === targetTone) return chord;
+
+  const originalIndex = NOTES.indexOf(originalTone);
+  const targetIndex = NOTES.indexOf(targetTone);
+  if (originalIndex === -1 || targetIndex === -1) return chord;
+
+  const steps = targetIndex - originalIndex;
+
+  // Separa la nota raíz (ej. "C#") de las extensiones (ej. "m7")
+  const regex = /^([A-G]#?)(.*)$/;
+  const match = chord.match(regex);
+  if (!match) return chord; // Si no es un acorde válido, lo devuelve intacto
+
+  const root = match[1];
+  const extension = match[2];
+
+  const rootIndex = NOTES.indexOf(root);
+  if (rootIndex === -1) return chord;
+
+  // Calculamos el nuevo índice de forma circular (módulo 12)
+  let newIndex = (rootIndex + steps) % 12;
+  if (newIndex < 0) newIndex += 12;
+
+  return NOTES[newIndex] + extension;
+};
 
 export const SongDetailView = () => {
-  const route = useRoute();
   const navigation = useNavigation();
+  const route = useRoute<any>();
+  const song: Song = route.params?.song;
+  const { role } = useCoroContext();
 
-  const scrollViewRef = useRef<ScrollView>(null);
-  
-  // <-- NUEVO: Referencia para guardar la posición Y exacta del scroll
+  const scrollRef = useRef<ScrollView>(null);
   const scrollY = useRef(0);
 
-  // Estados existentes
   const [showChords, setShowChords] = useState(true);
+  const [isAutoScrolling, setIsAutoScrolling] = useState(false);
+  const [scrollSpeed, setScrollSpeed] = useState(1.0);
+  
+  const [currentTone, setCurrentTone] = useState(song?.tonoBase || 'C');
+  const [showToneDropdown, setShowToneDropdown] = useState(false);
 
-  // Estados del Teleprompter
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [scrollSpeed, setScrollSpeed] = useState(3);
+  // Reproductor de Audio
+  const [sound, setSound] = useState<Audio.Sound | null>(null);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
 
-  const { songId } = (route.params as { songId?: string }) || {};
-
-  const song = useCoroStore((state) => 
-    state.songs.find((s) => s.id === songId)
-  );
-
-  // <-- NUEVO: LÓGICA DEL MOTOR DE AUTO-SCROLL (SCRUM-67) -->
+  // Lógica de Autoscroll 
   useEffect(() => {
     let intervalId: ReturnType<typeof setInterval>;
-
-    if (isPlaying) {
-      // Usamos un intervalo rápido (30ms) para que el movimiento se vea fluido
+    if (isAutoScrolling) {
       intervalId = setInterval(() => {
-        // Multiplicamos la velocidad por un factor pequeño para que sea controlable
-        scrollY.current += scrollSpeed * 0.5; 
-        
-        scrollViewRef.current?.scrollTo({
-          y: scrollY.current,
-          animated: false, // false es vital para evitar conflictos de animación
-        });
+        scrollY.current += (scrollSpeed * 1.5); 
+        scrollRef.current?.scrollTo({ y: scrollY.current, animated: false });
       }, 30); 
     }
+    return () => { if (intervalId) clearInterval(intervalId); };
+  }, [isAutoScrolling, scrollSpeed]);
 
-    // Función de limpieza: detiene el motor si pausamos o desmontamos la pantalla
-    return () => {
-      if (intervalId) clearInterval(intervalId);
-    };
-  }, [isPlaying, scrollSpeed]);
+  // Limpiar memoria de audio al salir
+  useEffect(() => {
+    return sound ? () => { sound.unloadAsync(); } : undefined;
+  }, [sound]);
 
-  // <-- NUEVO: Sincroniza el scroll manual del usuario con nuestro motor
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollY.current = event.nativeEvent.contentOffset.y;
-  };
-
-  // <-- NUEVO: Función para detener por completo y volver al inicio
-  const handleStop = () => {
-    setIsPlaying(false);
-    scrollY.current = 0;
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true }); 
-  };
-
-  const handleOpenLink = async () => {
-    if (!song?.enlace) return;
-    try {
-      const supported = await Linking.canOpenURL(song.enlace);
-      if (supported) {
-        await Linking.openURL(song.enlace);
-      } else {
-        Alert.alert('Error', 'No se puede abrir este enlace.');
-      }
-    } catch (error) {
-      Alert.alert('Error', 'Ocurrió un problema al intentar abrir el enlace.');
+  // Lógica del Reproductor Real
+  const toggleAudio = async () => {
+    if (!song?.audioUrl) {
+      Alert.alert('Audio no disponible', 'No hay pista de referencia adjunta.');
+      return;
     }
+
+    try {
+      if (sound) {
+        if (isPlayingAudio) { await sound.pauseAsync(); setIsPlayingAudio(false); } 
+        else { await sound.playAsync(); setIsPlayingAudio(true); }
+      } else {
+        const { sound: newSound } = await Audio.Sound.createAsync({ uri: song.audioUrl });
+        setSound(newSound);
+        setIsPlayingAudio(true);
+        await newSound.playAsync();
+        
+        // Detectar cuando termine de sonar
+        newSound.setOnPlaybackStatusUpdate((status) => {
+          if (status.isLoaded && status.didJustFinish) setIsPlayingAudio(false);
+        });
+      }
+    } catch (error) { Alert.alert('Error', 'No se pudo reproducir el archivo.'); }
   };
 
-  const renderLyricsWithChords = (rawText: string) => {
-    const lines = rawText.split('\n');
-    
+  if (!song) return <SafeAreaView style={styles.safeArea}><Text>Error: Canción no encontrada</Text></SafeAreaView>;
+
+  // Motor Dinámico de Renderizado
+  const renderLyrics = () => {
+    if (!song.letra) return null;
+    const lines = song.letra.split('\n');
+
     return lines.map((line, lineIndex) => {
-      if (line.trim() === '') {
-        return <View key={`line-${lineIndex}`} style={styles.emptyLine} />;
+      if (line.trim().startsWith('CORO') || line.trim().startsWith('ESTROFA')) {
+        return <Text key={lineIndex} style={styles.sectionMarker}>📑 {line.trim()}</Text>;
       }
 
-      const parts = line.split(/\[(.*?)\]/);
-      const hasChords = parts.length > 1;
-
-      if (!hasChords) {
-        return (
-          <View key={`line-${lineIndex}`} style={styles.lyricLine}>
-            <Text style={styles.lyricText}>{line}</Text>
-          </View>
-        );
+      if (!showChords || !line.includes('[')) {
+        const cleanLine = line.replace(/\[.*?\]/g, ''); 
+        return <Text key={lineIndex} style={styles.plainTextLine}>{cleanLine || ' '}</Text>;
       }
 
-      const chunks = [];
-      chunks.push({ chord: '', text: parts[0] });
+      const words = line.split(' ');
       
-      for (let i = 1; i < parts.length; i += 2) {
-        chunks.push({ chord: parts[i], text: parts[i + 1] || '' });
-      }
-
       return (
-        <View key={`line-${lineIndex}`} style={styles.lyricLine}>
-          {chunks.map((chunk, chunkIndex) => (
-            <View key={`chunk-${lineIndex}-${chunkIndex}`} style={styles.lyricChunk}>
-              
-              {showChords && (
-                <Text style={styles.chordText}>{chunk.chord}</Text>
-              )}
-              
-              <Text style={styles.lyricText}>{chunk.text}</Text>
-            </View>
-          ))}
+        <View key={lineIndex} style={styles.lyricLineContainer}>
+          {words.map((word, wordIndex) => {
+            const chordMatch = word.match(/\[(.*?)\]/);
+            const cleanWord = word.replace(/\[.*?\]/g, '');
+
+            let displayChord = null;
+            if (chordMatch) {
+              // AQUÍ SUCEDE LA MAGIA DE TRANSPOSICIÓN
+              displayChord = transposeChord(chordMatch[1], song.tonoBase || 'C', currentTone);
+            }
+
+            return (
+              <View key={wordIndex} style={styles.lyricBlock}>
+                {displayChord && <Text style={styles.chordText}>{displayChord}</Text>}
+                <Text style={styles.lyricText}>{cleanWord} </Text>
+              </View>
+            );
+          })}
         </View>
       );
     });
   };
 
-  if (!song) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.backBtnIcon}>←</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorIcon}>😕</Text>
-          <Text style={styles.errorTitle}>Canción no encontrada</Text>
-          <Text style={styles.errorText}>No pudimos cargar los detalles de esta pieza.</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.safeArea}>
-      
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.backBtnIcon}>←</Text>
+        <View style={styles.headerTop}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}><Text style={styles.backBtnIcon}>←</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.playBtn, isPlayingAudio && {backgroundColor: '#ef4444', shadowColor: '#ef4444'}]} onPress={toggleAudio}>
+            <Text style={{color: 'white', fontSize: 18}}>{isPlayingAudio ? '⏸' : '▶'}</Text>
           </TouchableOpacity>
-          <View style={styles.headerTextContainer}>
-            <Text style={styles.headerTitle} numberOfLines={1}>
-              {song.titulo}
-            </Text>
-            <Text style={styles.headerSubtitle} numberOfLines={1}>
-              {song.autor || 'Autor desconocido'}
-            </Text>
+          <View style={{flex: 1}}/>
+          <View style={styles.toggleContainer}>
+            <Text style={styles.toggleLabel}>Acordes</Text>
+            <Switch value={showChords} onValueChange={setShowChords} trackColor={{ false: '#cbd5e1', true: '#93c5fd' }} thumbColor={showChords ? '#2563eb' : '#f8fafc'} />
+          </View>
+        </View>
+
+        <View style={styles.headerBottom}>
+          <View style={{flex: 1}}>
+            <Text style={styles.songTitle}>{song.titulo}</Text>
+            <View style={{flexDirection: 'row', gap: 6, marginTop: 8, flexWrap: 'wrap'}}>
+              {song.etiquetas?.map((tag, i) => (
+                <View key={i} style={[styles.tagPill, { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }]}>
+                  <Text style={[styles.tagText, { color: '#16a34a' }]}>{tag.toUpperCase()}</Text>
+                </View>
+              ))}
+              {song.bpm && <View style={styles.bpmPill}><Text style={styles.bpmText}>{song.bpm} BPM</Text></View>}
+            </View>
+          </View>
+
+          <View style={styles.toneSelector}>
+            <Text style={styles.toneLabel}>TONO:</Text>
+            <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShowToneDropdown(!showToneDropdown)}>
+               <Text style={styles.dropdownText}>{currentTone}</Text>
+               <Text style={styles.dropdownIcon}>{showToneDropdown ? '⌃' : '⌄'}</Text>
+            </TouchableOpacity>
+
+            {/* Menú de Tonos Flotante Dinámico */}
+            {showToneDropdown && (
+              <View style={styles.floatingDropdown}>
+                <ScrollView nestedScrollEnabled={true}>
+                  {NOTES.map((t) => (
+                    <TouchableOpacity key={t} style={styles.dropdownItem} onPress={() => { setCurrentTone(t); setShowToneDropdown(false); }}>
+                      <Text style={[styles.dropdownItemText, currentTone === t && {color: '#2563eb', fontWeight: 'bold'}]}>{t}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
           </View>
         </View>
       </View>
 
       <ScrollView 
-        ref={scrollViewRef} 
-        style={styles.mainScroll} 
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        // <-- NUEVO: Escuchamos el scroll manual del usuario
-        onScroll={handleScroll}
-        scrollEventThrottle={16} // Frecuencia de actualización en iOS (16ms = ~60fps)
+        ref={scrollRef} 
+        style={styles.documentBody} 
+        contentContainerStyle={{paddingBottom: 250}}
+        onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }} 
+        scrollEventThrottle={16}
       >
-        
-        <View style={styles.metaCard}>
-          <View style={styles.metaRow}>
-            <View style={styles.metaBlock}>
-              <View style={[styles.iconWrapper, { backgroundColor: '#eff6ff' }]}>
-                <Text style={styles.metaIcon}>🎵</Text>
-              </View>
-              <View>
-                <Text style={styles.metaLabel}>TONO</Text>
-                <Text style={styles.metaValue}>{song.tono}</Text>
-              </View>
-            </View>
-
-            <View style={styles.divider} />
-
-            <View style={styles.metaBlock}>
-              <View style={[styles.iconWrapper, { backgroundColor: '#fef2f2' }]}>
-                <Text style={styles.metaIcon}>⏱️</Text>
-              </View>
-              <View>
-                <Text style={styles.metaLabel}>TEMPO</Text>
-                <Text style={styles.metaValue}>{song.bpm ? `${song.bpm} BPM` : '--'}</Text>
-              </View>
-            </View>
-          </View>
-
-          {song.enlace ? (
-            <TouchableOpacity style={styles.actionButton} activeOpacity={0.8} onPress={handleOpenLink}>
-              <Text style={styles.actionButtonIcon}>▶️</Text>
-              <Text style={styles.actionButtonText}>Escuchar Referencia</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        <View style={styles.lyricsContainer}>
-          <View style={styles.toggleHeader}>
-            <Text style={styles.lyricsTitle}>Letra y Acordes</Text>
-            <View style={styles.switchWrapper}>
-              <Text style={styles.switchLabel}>
-                {showChords ? '🎸 Modo Músico' : '🎤 Modo Cantante'}
-              </Text>
-              <Switch
-                value={showChords}
-                onValueChange={setShowChords}
-                trackColor={{ false: '#e2e8f0', true: '#bfdbfe' }}
-                thumbColor={showChords ? '#2563eb' : '#94a3b8'}
-              />
-            </View>
-          </View>
-
-          <View style={styles.lyricsSheet}>
-            {renderLyricsWithChords(song.letra)}
-          </View>
-        </View>
-
+        {renderLyrics()}
+        <Text style={styles.endOfSong}>🎵 Fin de la canción</Text>
       </ScrollView>
 
       <View style={styles.teleprompterBar}>
-        <View style={styles.controlsRow}>
-          <TouchableOpacity 
-            style={[styles.controlBtn, isPlaying && styles.controlBtnActive]} 
-            onPress={() => setIsPlaying(!isPlaying)}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.controlIcon, isPlaying && styles.controlIconActive]}>
-              {isPlaying ? '⏸' : '▶️'}
-            </Text>
-          </TouchableOpacity>
+        <TouchableOpacity style={[styles.autoScrollBtn, isAutoScrolling && styles.autoScrollBtnActive]} onPress={() => setIsAutoScrolling(!isAutoScrolling)}>
+          <Text style={{color: 'white', marginRight: 8}}>{isAutoScrolling ? '⏸' : '⏬'}</Text>
+          <Text style={styles.autoScrollBtnText}>Auto Scroll</Text>
+        </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={styles.controlBtn} 
-            onPress={handleStop} // <-- NUEVO: Conectamos la función de detener
-            activeOpacity={0.7}
-          >
-            <Text style={styles.controlIcon}>⏹</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.sliderContainer}>
-          <Text style={styles.speedEmoji}>🐢</Text>
-          <Slider
-            style={styles.slider}
-            minimumValue={1}
-            maximumValue={10}
-            step={1}
-            value={scrollSpeed}
-            onValueChange={setScrollSpeed}
-            minimumTrackTintColor="#2563eb"
-            maximumTrackTintColor="#cbd5e1"
-            thumbTintColor="#2563eb"
-          />
-          <Text style={styles.speedEmoji}>🐇</Text>
+        <View style={styles.speedController}>
+          <TouchableOpacity style={styles.speedBtn} onPress={() => setScrollSpeed(prev => Math.max(0.5, prev - 0.25))}><Text style={styles.speedBtnText}>-</Text></TouchableOpacity>
+          <Text style={styles.speedValue}>{scrollSpeed.toFixed(1)}x</Text>
+          <TouchableOpacity style={styles.speedBtn} onPress={() => setScrollSpeed(prev => Math.min(3.0, prev + 0.25))}><Text style={styles.speedBtnText}>+</Text></TouchableOpacity>
         </View>
       </View>
 
@@ -277,259 +224,45 @@ export const SongDetailView = () => {
 };
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  header: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 16,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-    zIndex: 10,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#f1f5f9',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  backBtnIcon: {
-    fontSize: 20,
-    color: '#475569',
-    fontWeight: 'bold',
-  },
-  headerTextContainer: {
-    flex: 1, 
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#1e293b',
-    letterSpacing: -0.5,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  mainScroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 160, 
-    gap: 24,
-  },
-  metaCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-  },
-  metaBlock: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  iconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  metaIcon: {
-    fontSize: 20,
-  },
-  metaLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#94a3b8',
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
-  metaValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1e293b',
-  },
-  divider: {
-    width: 1,
-    height: 40,
-    backgroundColor: '#e2e8f0',
-    marginHorizontal: 16,
-  },
-  actionButton: {
-    flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    paddingVertical: 14,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-  },
-  actionButtonIcon: {
-    fontSize: 16,
-  },
-  actionButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#334155',
-  },
-  lyricsContainer: {
-    flex: 1,
-  },
-  toggleHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: 12,
-    paddingHorizontal: 4,
-  },
-  switchWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  switchLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#64748b',
-  },
-  lyricsTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#1e293b',
-  },
-  lyricsSheet: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    minHeight: 300,
-  },
-  emptyLine: {
-    height: 24, 
-  },
-  lyricLine: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 12, 
-  },
-  lyricChunk: {
-    flexDirection: 'column',
-  },
-  chordText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#2563eb',
-    minHeight: 20, 
-  },
-  lyricText: {
-    fontSize: 16,
-    color: '#475569',
-    fontWeight: '500',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
-  },
-  errorIcon: {
-    fontSize: 64,
-    marginBottom: 16,
-  },
-  errorTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#1e293b',
-    marginBottom: 8,
-  },
-  errorText: {
-    fontSize: 14,
-    color: '#64748b',
-    textAlign: 'center',
-  },
-  teleprompterBar: {
-    position: 'absolute',
-    bottom: 24,
-    left: 20,
-    right: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    borderRadius: 24,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  controlsRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  controlBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#f1f5f9',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  controlBtnActive: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#bfdbfe',
-    borderWidth: 1,
-  },
-  controlIcon: {
-    fontSize: 18,
-  },
-  controlIconActive: {
-    color: '#2563eb',
-  },
-  sliderContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 16,
-    gap: 8,
-  },
-  slider: {
-    flex: 1,
-    height: 40,
-  },
-  speedEmoji: {
-    fontSize: 16,
-    opacity: 0.7,
-  }
+  safeArea: { flex: 1, backgroundColor: '#ffffff', paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 },
+  header: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9', zIndex: 30, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 3 },
+  headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, gap: 12 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#f8fafc', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' },
+  backBtnIcon: { fontSize: 20, color: '#475569', fontWeight: 'bold' },
+  playBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center', shadowColor: '#2563eb', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6, elevation: 4 },
+  toggleContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: '#e2e8f0' },
+  toggleLabel: { fontSize: 13, fontWeight: '600', color: '#1e293b', marginRight: 8 },
+  headerBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  songTitle: { fontSize: 24, fontWeight: '900', color: '#1e293b', letterSpacing: -0.5 },
+  tagPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1 },
+  tagText: { fontSize: 9, fontWeight: 'bold', letterSpacing: 0.5 },
+  bpmPill: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  bpmText: { fontSize: 9, color: '#94a3b8', fontWeight: 'bold', letterSpacing: 0.5 },
+  toneSelector: { alignItems: 'flex-end', zIndex: 40 },
+  toneLabel: { fontSize: 10, fontWeight: 'bold', color: '#64748b', marginBottom: 4 },
+  dropdownBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
+  dropdownText: { fontSize: 14, fontWeight: '700', color: '#1e293b', marginRight: 8 },
+  dropdownIcon: { fontSize: 14, color: '#64748b' },
+  floatingDropdown: { position: 'absolute', top: 50, right: 0, width: 80, maxHeight: 200, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 5 },
+  dropdownItem: { paddingVertical: 10, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  dropdownItemText: { fontSize: 14, color: '#475569', textAlign: 'center' },
+  
+  // DOCUMENT BODY
+  documentBody: { flex: 1, backgroundColor: '#f8fafc', paddingHorizontal: 24, paddingTop: 24, zIndex: 1 },
+  sectionMarker: { fontSize: 13, fontWeight: '800', color: '#475569', letterSpacing: 1, marginTop: 24, marginBottom: 8 },
+  plainTextLine: { fontSize: 18, color: '#1e293b', lineHeight: 28, fontWeight: '500' },
+  lyricLineContainer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 12, marginBottom: 12 },
+  lyricBlock: { flexDirection: 'column', alignItems: 'flex-start' }, 
+  chordText: { fontSize: 15, fontWeight: '800', color: '#2563eb', marginBottom: 2 }, 
+  lyricText: { fontSize: 18, color: '#1e293b', fontWeight: '500' }, 
+  endOfSong: { textAlign: 'center', marginTop: 60, color: '#94a3b8', fontSize: 13, fontWeight: '500', fontStyle: 'italic' },
+
+  teleprompterBar: { position: 'absolute', bottom: 30, left: 24, right: 24, backgroundColor: '#0f172a', borderRadius: 16, flexDirection: 'row', padding: 12, justifyContent: 'space-between', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.25, shadowRadius: 20, elevation: 10, zIndex: 20 },
+  autoScrollBtn: { flexDirection: 'row', backgroundColor: '#2563eb', paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
+  autoScrollBtnActive: { backgroundColor: '#ef4444' },
+  autoScrollBtnText: { color: '#ffffff', fontWeight: 'bold', fontSize: 15 },
+  speedController: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e293b', borderRadius: 12, padding: 4 },
+  speedBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
+  speedBtnText: { color: '#ffffff', fontSize: 20, fontWeight: '300' },
+  speedValue: { color: '#60a5fa', fontSize: 14, fontWeight: 'bold', width: 40, textAlign: 'center' }
 });
