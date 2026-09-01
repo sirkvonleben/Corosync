@@ -3,6 +3,7 @@
 export type RolCalculado = 'Cantante' | 'Músico' | 'Polivalente';
 
 export interface User {
+  rol: string;
   id: string;
   nombre: string;
   apellido: string;

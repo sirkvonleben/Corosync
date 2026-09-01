@@ -1,13 +1,13 @@
 // frontend-snc/src/screens/Eventos/views/NewEventView.tsx
 
 import React, { useState, useMemo } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Alert, Platform, StatusBar, KeyboardAvoidingView, Modal } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Platform, StatusBar, KeyboardAvoidingView, Modal } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigation, useRoute } from '@react-navigation/native'; 
 import DateTimePicker from '@react-native-community/datetimepicker'; 
-
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TipoEvento } from '../../../models/types';
 import { useCoroContext } from '../../../context/CoroContext'; 
 import { CustomButton } from '../../../components/CustomButton';
@@ -135,7 +135,7 @@ export const NewEventView = () => {
   const getAvatarInitials = (nombre: string, apellido: string) => {
     return `${nombre?.charAt(0) || ''}${apellido ? apellido.charAt(0) : ''}`.toUpperCase();
   };
-
+const insets = useSafeAreaInsets();
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -378,6 +378,7 @@ export const NewEventView = () => {
                   <View style={styles.segmentedControl}>
                     {(['Misa', 'Ensayo', 'Retiro'] as TipoEvento[]).map((opcion) => {
                       const isSelected = value === opcion;
+                      
                       return (
                         <TouchableOpacity key={opcion} onPress={() => onChange(opcion)} style={[styles.segmentBtn, isSelected && styles.segmentBtnSelected]}>
                           <Text style={[styles.segmentBtnText, isSelected && { color: getSemanticColor(opcion) }]}>{opcion}</Text>
@@ -388,11 +389,12 @@ export const NewEventView = () => {
                 )} />
               </View>
             </View>
-
+                
           </View>
         </ScrollView>
-
-        <View style={styles.bottomBar}>
+                
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+          
           {isReadOnly ? (
             role === 'director' ? (
               <CustomButton title="✏️ Editar Evento" variant="primary" onPress={() => setIsReadOnly(false)} style={{ flex: 1 }} />

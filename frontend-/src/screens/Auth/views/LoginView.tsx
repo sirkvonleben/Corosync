@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react';
 import { 
-  View, Text, TextInput, StyleSheet, SafeAreaView, KeyboardAvoidingView, 
+  View, Text, TextInput, StyleSheet, KeyboardAvoidingView, 
   Platform, TouchableWithoutFeedback, Keyboard, Alert, TouchableOpacity, Modal, ScrollView
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';

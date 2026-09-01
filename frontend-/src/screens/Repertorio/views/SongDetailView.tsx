@@ -1,10 +1,10 @@
 // frontend-snc/src/screens/Repertorio/views/SongDetailView.tsx
 
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, ScrollView, Platform, StatusBar, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, StatusBar, Switch, Alert } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Audio } from 'expo-av';
-
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Song } from '../../../models/types';
 import { useCoroContext } from '../../../context/CoroContext';
 

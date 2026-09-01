@@ -1,14 +1,14 @@
 // frontend-snc/src/screens/Perfil/views/ProfileView.tsx
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Platform, StatusBar, FlatList, Modal, TextInput, KeyboardAvoidingView, Alert, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform, StatusBar, FlatList, Modal, TextInput, KeyboardAvoidingView, Alert, ScrollView } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import AsyncStorage from '@react-native-async-storage/async-storage'; 
 import { sendPasswordResetEmail, deleteUser } from 'firebase/auth'; 
-
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { auth } from '../../../config/firebase'; 
 import { useCoroContext } from '../../../context/CoroContext';
 import { CustomButton } from '../../../components/CustomButton';
@@ -20,6 +20,7 @@ type CoroFormData = z.infer<typeof coroSchema>;
 
 export const ProfileView = () => {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
   const { state, addCoro, updateCoro, deleteCoro, role, loggedUserData } = useCoroContext();
   const { handleLogout } = useAuth(); 
   const allCoros = state.coros || [];
@@ -178,7 +179,15 @@ export const ProfileView = () => {
               <TouchableOpacity style={styles.dotsBtn} onPress={() => Alert.alert(item.nombre, '¿Qué deseas hacer?', [{ text: 'Editar', onPress: () => { setCoroToEdit(item); reset({ nombre: item.nombre, direccion: item.direccion || '' }); setModalVisible(true); } }, { text: 'Eliminar', onPress: () => deleteCoro(item.id), style: 'destructive' }, { text: 'Cancelar', style: 'cancel' }])}><Text style={styles.dotsIcon}>⋮</Text></TouchableOpacity>
             </View>
           )} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false} ListEmptyComponent={<Text style={{textAlign: 'center', marginTop: 40, color: '#94a3b8'}}>No tienes coros registrados.</Text>} />
-          <TouchableOpacity style={styles.fabContainer} activeOpacity={0.9} onPress={() => { setCoroToEdit(null); reset({ nombre: '', direccion: '' }); setModalVisible(true); }}><View style={styles.fab}><Text style={styles.fabText}>+</Text></View></TouchableOpacity>
+          
+          {/* 👇 BOTÓN ACTUALIZADO CON SAFE AREA 👇 */}
+          <TouchableOpacity 
+            style={[styles.fabContainer, { bottom: insets.bottom + 25 }]} 
+            activeOpacity={0.9} 
+            onPress={() => { setCoroToEdit(null); reset({ nombre: '', direccion: '' }); setModalVisible(true); }}
+          >
+            <View style={styles.fab}><Text style={styles.fabText}>+</Text></View>
+          </TouchableOpacity>
         </>
       )}
 
@@ -240,9 +249,34 @@ const styles = StyleSheet.create({
   cardSubtitle: { fontSize: 13, color: '#64748b' },
   dotsBtn: { padding: 8 },
   dotsIcon: { fontSize: 20, color: '#94a3b8', fontWeight: 'bold' },
-  fabContainer: { position: 'absolute', bottom: 40, alignSelf: 'center', zIndex: 20 },
-  fab: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center', shadowColor: '#2563eb', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 8 },
-  fabText: { color: '#ffffff', fontSize: 36, fontWeight: '300', marginTop: -4 },
+ fabContainer: { 
+    position: 'absolute', 
+    bottom: 24, // Ajusta este único número si choca con tu footer (prueba con 90 si tu footer es flotante)
+    right: 24, // Lo alineamos a la derecha (estándar móvil). Si lo prefieres al centro usa: alignSelf: 'center'
+    zIndex: 999, 
+    elevation: 999 
+  },
+  fab: { 
+    width: 60, 
+    height: 60, 
+    borderRadius: 30, 
+    backgroundColor: '#2563eb', 
+    justifyContent: 'center', 
+    alignItems: 'center', 
+    shadowColor: '#2563eb', 
+    shadowOffset: { width: 0, height: 6 }, 
+    shadowOpacity: 0.4, 
+    shadowRadius: 8, 
+    elevation: 8,
+    borderWidth: 2,
+    borderColor: '#ffffff' // Un borde blanco sutil lo hace resaltar más sobre el contenido
+  },
+  fabText: { 
+    color: '#ffffff', 
+    fontSize: 32, 
+    fontWeight: '300', 
+    marginTop: -2 
+  },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalContent: { width: '100%', backgroundColor: '#ffffff', borderRadius: 24, padding: 24, shadowColor: '#000', shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
   closeModalBtn: { position: 'absolute', top: 20, right: 20, width: 32, height: 32, backgroundColor: '#f1f5f9', borderRadius: 16, justifyContent: 'center', alignItems: 'center', zIndex: 10 },

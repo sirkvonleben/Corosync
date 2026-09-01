@@ -1,14 +1,14 @@
 // frontend-snc/src/screens/Repertorio/views/NewSongView.tsx
 
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, Platform, StatusBar, KeyboardAvoidingView, Alert, Modal } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Platform, StatusBar, KeyboardAvoidingView, Alert, Modal } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
-
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCoroContext } from '../../../context/CoroContext';
 import { CustomButton } from '../../../components/CustomButton';
 
@@ -79,7 +79,7 @@ export const NewSongView = () => {
       Alert.alert('Éxito', 'Canción agregada al repertorio.', [{ text: 'OK', onPress: () => { reset(); navigation.goBack(); } }]);
     } catch (error) { Alert.alert('Error', 'No se pudo guardar la canción.'); }
   };
-
+const insets = useSafeAreaInsets();
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -239,7 +239,7 @@ export const NewSongView = () => {
 
         </ScrollView>
 
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
           <CustomButton title="Cancelar" variant="secondary" onPress={() => navigation.goBack()} style={{ flex: 1 }} />
           <CustomButton title="✔️ Finalizar" variant="primary" onPress={handleSubmit(onSubmit)} disabled={!isValid} style={{ flex: 2 }} />
         </View>

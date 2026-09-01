@@ -1,13 +1,13 @@
 // frontend-snc/src/screens/Dashboard/views/DashboardView.tsx
 
 import React from 'react';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { 
   View, 
   Text, 
   TouchableOpacity, 
   ScrollView, 
   StyleSheet,
-  SafeAreaView
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useCoroStore } from '../../../store/useCoroStore';

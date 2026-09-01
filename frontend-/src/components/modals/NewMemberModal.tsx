@@ -95,7 +95,7 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
       es_musico: data.es_musico,
       rol_calculado,
       instrumento: data.es_musico ? data.instrumento : undefined,
-    });
+    } as unknown as Parameters<typeof addUser>[0]);
 
     // Limpiamos y cerramos
     reset();

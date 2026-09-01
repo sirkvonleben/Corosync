@@ -1,9 +1,9 @@
 // frontend-snc/src/components/EventCard.tsx
 
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
 import { CoroEvent } from '../models/types';
-import { useCoroContext } from '../context/CoroContext'; // <-- IMPORTAMOS EL CONTEXTO
+import { useCoroContext } from '../context/CoroContext'; 
 
 interface EventCardProps {
   evento: CoroEvent;
@@ -13,9 +13,11 @@ interface EventCardProps {
 }
 
 export const EventCard = ({ evento, onDelete, onEdit, isDirector }: EventCardProps) => {
-  // 👇 TRAEMOS A TODOS LOS USUARIOS 👇
   const { state } = useCoroContext();
   const allUsers = state.users || [];
+
+  // Estado para el Modal de Eliminación
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const isMisa = evento.tipo === 'Misa';
   const isEnsayo = evento.tipo === 'Ensayo';
@@ -23,9 +25,7 @@ export const EventCard = ({ evento, onDelete, onEdit, isDirector }: EventCardPro
   const typeColor = isMisa ? '#2563eb' : isEnsayo ? '#9333ea' : '#d97706';
   const typeBg = isMisa ? '#eff6ff' : isEnsayo ? '#faf5ff' : '#fffbeb';
 
-  // 👇 FILTRO ANTI-FANTASMAS 👇
-  // Solo contamos a los convocados que realmente existen en la base de datos 
-  // Y que además pertenecen al coro asignado a este evento
+  // Filtro Anti-Fantasmas
   const validConvocados = (evento.convocados || []).filter(id => {
     const user = allUsers.find(u => u.id === id);
     return user && user.coro === evento.coro;
@@ -48,80 +48,149 @@ export const EventCard = ({ evento, onDelete, onEdit, isDirector }: EventCardPro
   };
   const seasonLabel = formatSeason(evento.tiempo_liturgico);
 
-  const handleLongPress = () => {
-    if (!isDirector) return; 
+  // Lógica para limitar a 150 caracteres
+  const formatDescription = (text?: string) => {
+    if (!text) return null;
+    return text.length > 150 ? text.substring(0, 150) + '...' : text;
+  };
 
-    Alert.alert(evento.titulo, '¿Deseas eliminar este evento?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', onPress: () => onDelete(evento.id, evento.titulo), style: 'destructive' }
-    ]);
+  const handleDeleteConfirm = () => {
+    setShowDeleteModal(false);
+    onDelete(evento.id, evento.titulo);
   };
 
   return (
-    <TouchableOpacity 
-      style={styles.cardContainer} 
-      activeOpacity={0.8}
-      onPress={() => onEdit(evento)} 
-      onLongPress={handleLongPress} 
-      delayLongPress={500} 
-    >
-      <View style={[styles.sideIndicator, { backgroundColor: typeColor }]} />
-      <View style={styles.cardContent}>
-        <View style={styles.cardHeader}>
-          <View style={[styles.typePill, { backgroundColor: typeBg }]}>
-            <Text style={[styles.typeText, { color: typeColor }]}>{evento.tipo.toUpperCase()}</Text>
-          </View>
-          <View style={styles.dateBlock}>
-            <Text style={styles.dateText}>{diaLetra} {mesFormat}</Text>
-            <Text style={styles.timeText}>{evento.hora}</Text>
-          </View>
-        </View>
+    <>
+      <TouchableOpacity 
+        style={styles.cardContainer} 
+        activeOpacity={0.8}
+        onPress={() => onEdit(evento)} 
+        onLongPress={() => isDirector && setShowDeleteModal(true)} 
+        delayLongPress={500} 
+      >
+        <View style={[styles.sideIndicator, { backgroundColor: typeColor }]} />
+        
+        <View style={styles.cardMain}>
+          
+          {/* Botón de Eliminar - Esquina Superior Derecha */}
+          {isDirector && (
+            <TouchableOpacity 
+              style={styles.deleteBtn} 
+              onPress={(e) => { e.stopPropagation(); setShowDeleteModal(true); }}
+            >
+              <Text style={styles.deleteIcon}>🗑️</Text>
+            </TouchableOpacity>
+          )}
 
-        <View style={styles.cardMiddle}>
-          <View style={styles.cardMiddleLeft}>
-            <Text style={styles.title} numberOfLines={1}>{evento.titulo}</Text>
-            {evento.descripcion ? <Text style={styles.descriptionText} numberOfLines={2}>{evento.descripcion}</Text> : null}
-          </View>
-          <View style={styles.cardMiddleRight}>
-            {seasonLabel && <View style={styles.infoBox}><Text style={styles.infoBoxText}>⛪ {seasonLabel}</Text></View>}
-          </View>
-        </View>
+          <View style={styles.columnsWrapper}>
+            {/* COLUMNA IZQUIERDA (Tipo, Título, Descripción) */}
+            <View style={styles.leftColumn}>
+              <View style={[styles.typePill, { backgroundColor: typeBg }]}>
+                <Text style={[styles.typeText, { color: typeColor }]}>{evento.tipo.toUpperCase()}</Text>
+              </View>
+              
+              <Text style={styles.title} numberOfLines={2}>{evento.titulo}</Text>
+              
+              {evento.descripcion ? (
+                <Text style={styles.descriptionText}>
+                  {formatDescription(evento.descripcion)}
+                </Text>
+              ) : null}
+            </View>
 
-        <View style={styles.cardFooter}>
-          <View style={styles.footerLeft}>
-            <View style={styles.statPill}>
-              <Text style={styles.statText}>👥 {countIntegrantes > 0 ? `${countIntegrantes} Voces` : 'Sin asignar'}</Text>
+            {/* COLUMNA DERECHA (Metadatos Apilados a la Derecha) */}
+            <View style={styles.rightColumn}>
+              {seasonLabel && (
+                <View style={styles.infoBox}>
+                  <Text style={styles.infoBoxText}>⛪ {seasonLabel}</Text>
+                </View>
+              )}
+              
+              {evento.coro && (
+                <View style={styles.infoBox}>
+                  <Text style={styles.infoBoxText}>🏛️ {evento.coro}</Text>
+                </View>
+              )}
+              
+              <View style={styles.statPillBlue}>
+                <Text style={styles.statTextBlue}>
+                  👥 {countIntegrantes > 0 ? `${countIntegrantes} Voces` : 'Sin asignar'}
+                </Text>
+              </View>
+              
+              <View style={styles.dateBlock}>
+                <Text style={styles.dateText}>{diaLetra} {mesFormat}</Text>
+                <Text style={styles.timeText}>{evento.hora}</Text>
+              </View>
             </View>
           </View>
-          <View style={styles.footerRight}>
-            {evento.coro && <View style={styles.infoBox}><Text style={styles.infoBoxText}>🏛️ {evento.coro}</Text></View>}
+        </View>
+      </TouchableOpacity>
+
+      {/* MODAL DE CONFIRMACIÓN DE ELIMINACIÓN */}
+      <Modal visible={showDeleteModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalIconContainer}>
+              <Text style={styles.modalIcon}>⚠️</Text>
+            </View>
+            <Text style={styles.modalTitle}>Eliminar Evento</Text>
+            <Text style={styles.modalMessage}>¿Realmente desea eliminar el evento "{evento.titulo}"?</Text>
+            
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.btnNo} onPress={() => setShowDeleteModal(false)}>
+                <Text style={styles.btnNoText}>No, cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btnYes} onPress={handleDeleteConfirm}>
+                <Text style={styles.btnYesText}>Sí, eliminar</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
-      </View>
-    </TouchableOpacity>
+      </Modal>
+    </>
   );
 };
 
 const styles = StyleSheet.create({
   cardContainer: { backgroundColor: '#ffffff', borderRadius: 16, marginBottom: 16, marginHorizontal: 24, flexDirection: 'row', overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 3 },
   sideIndicator: { width: 6 },
-  cardContent: { flex: 1, padding: 16 },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
-  typePill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
+  cardMain: { flex: 1, padding: 16, position: 'relative' },
+  
+  deleteBtn: { position: 'absolute', top: 12, right: 12, zIndex: 10, padding: 4, backgroundColor: '#fef2f2', borderRadius: 8, borderWidth: 1, borderColor: '#fee2e2' },
+  deleteIcon: { fontSize: 14 },
+  
+  columnsWrapper: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' },
+  
+  // Columna Izquierda
+  leftColumn: { flex: 1, paddingRight: 16, justifyContent: 'flex-start' },
+  typePill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 12 },
   typeText: { fontSize: 10, fontWeight: 'bold', letterSpacing: 0.5 },
-  dateBlock: { alignItems: 'flex-end' },
-  dateText: { fontSize: 15, fontWeight: 'bold', color: '#1e293b' },
-  timeText: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  cardMiddle: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
-  cardMiddleLeft: { flex: 1, paddingRight: 10 },
-  title: { fontSize: 18, fontWeight: 'bold', color: '#1e293b', marginBottom: 4 },
-  descriptionText: { fontSize: 13, color: '#94a3b8', fontStyle: 'italic' }, 
-  cardMiddleRight: { alignItems: 'flex-end', justifyContent: 'flex-start' },
-  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  footerLeft: { flexDirection: 'row' },
-  footerRight: { alignItems: 'flex-end' },
-  statPill: { backgroundColor: '#f8fafc', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: '#e2e8f0' },
-  statText: { fontSize: 12, fontWeight: '600', color: '#475569' },
-  infoBox: { borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#ffffff', flexDirection: 'row', alignItems: 'center' },
-  infoBoxText: { fontSize: 11, fontWeight: '600', color: '#475569' }
+  title: { fontSize: 18, fontWeight: 'bold', color: '#1e293b', marginBottom: 8 },
+  descriptionText: { fontSize: 13, color: '#94a3b8', fontStyle: 'italic', lineHeight: 18 }, 
+  
+  // Columna Derecha
+  rightColumn: { alignItems: 'flex-end', justifyContent: 'flex-start', paddingTop: 28 }, // paddingTop para no chocar con el botón borrar
+  infoBox: { borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#ffffff', flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
+  infoBoxText: { fontSize: 11, fontWeight: '600', color: '#475569' },
+  
+  statPillBlue: { backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, borderWidth: 1, borderColor: '#bfdbfe', marginBottom: 12 },
+  statTextBlue: { fontSize: 11, fontWeight: '700', color: '#2563eb' },
+  
+  dateBlock: { alignItems: 'flex-end', marginTop: 'auto' }, // Empuja la fecha al final de la tarjeta
+  dateText: { fontSize: 16, fontWeight: '900', color: '#1e293b' },
+  timeText: { fontSize: 13, color: '#64748b', marginTop: 2, fontWeight: '500' },
+
+  // Estilos del Modal
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalContent: { width: '100%', backgroundColor: '#ffffff', borderRadius: 20, padding: 24, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
+  modalIconContainer: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#fffbeb', justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
+  modalIcon: { fontSize: 28 },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: '#1e293b', marginBottom: 8 },
+  modalMessage: { fontSize: 14, color: '#475569', textAlign: 'center', marginBottom: 24, lineHeight: 20 },
+  modalActions: { flexDirection: 'row', gap: 12, width: '100%' },
+  btnNo: { flex: 1, backgroundColor: '#f1f5f9', paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
+  btnNoText: { color: '#475569', fontWeight: '700', fontSize: 15 },
+  btnYes: { flex: 1, backgroundColor: '#ef4444', paddingVertical: 14, borderRadius: 12, alignItems: 'center', shadowColor: '#ef4444', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  btnYesText: { color: '#ffffff', fontWeight: '800', fontSize: 15 },
 });

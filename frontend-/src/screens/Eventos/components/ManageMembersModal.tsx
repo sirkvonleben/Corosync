@@ -1,6 +1,7 @@
 // frontend-snc/src/screens/Eventos/components/ManageMembersModal.tsx
 
 import React, { useState, useMemo, useEffect } from 'react'; // Agregamos useEffect
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { 
   View, 
   Text, 
@@ -8,7 +9,6 @@ import {
   StyleSheet,
   Modal,
   FlatList,
-  SafeAreaView,
   TextInput,
   ScrollView
 } from 'react-native';
@@ -67,7 +67,7 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
       default: return '👤';
     }
   };
-
+  const insets = useSafeAreaInsets();
   const filteredUsers = useMemo(() => {
     return allUsers.filter((user) => {
       const fullName = `${user.nombre} ${user.apellido}`.toLowerCase();
@@ -169,7 +169,7 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
             }
           />
 
-          <SafeAreaView style={styles.bottomBar}>
+          <SafeAreaView style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
             {/* 5. VINCULAMOS LA FUNCIÓN handleConfirm AL BOTÓN */}
             <TouchableOpacity style={styles.btnSave} onPress={handleConfirm}>
               <Text style={styles.btnSaveText}>Confirmar Selección</Text>

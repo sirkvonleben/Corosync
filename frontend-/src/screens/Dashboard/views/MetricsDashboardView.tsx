@@ -1,11 +1,11 @@
 // frontend-snc/src/screens/Dashboard/views/MetricsDashboardView.tsx
 
 import React, { useMemo, useState } from 'react'; // <-- IMPORTANTE: Agregamos useState
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { 
   View, 
   Text, 
   StyleSheet, 
-  SafeAreaView, 
   ScrollView, 
   TouchableOpacity,
   Dimensions
