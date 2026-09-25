@@ -1,17 +1,25 @@
 // frontend-snc/src/screens/Integrantes/views/MembersView.tsx
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Platform, StatusBar, Modal, TextInput, Switch, KeyboardAvoidingView, ScrollView, Alert } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Platform, Modal, TextInput, Switch, KeyboardAvoidingView, ScrollView } from 'react-native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+// Íconos Vectoriales de Expo
+import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+
 import { useCoroContext } from '../../../context/CoroContext';
 import { FilterChip } from '../../../components/FilterChip';
 import { CustomButton } from '../../../components/CustomButton';
 import { User } from '../../../models/types'; 
+
+import { LoadingModal } from '../../../components/LoadingModal';
+// 👇 IMPORTAMOS EL MODAL DE CONFIRMACIÓN 👇
+import { ConfirmModal } from '../../../components/ConfirmModal';
 
 const memberSchema = z.object({
   nombreCompleto: z.string().min(4, 'Ingresa nombre y apellido'),
@@ -27,11 +35,25 @@ const memberSchema = z.object({
 type MemberFormData = z.infer<typeof memberSchema>;
 
 export const MembersView = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets(); 
-  const { state, addUser, updateUser, deleteUser } = useCoroContext(); 
+  
+  const { state, addUser, updateUser, deleteUser, reloadSession } = useCoroContext(); 
   const allUsers = state.users || [];
   const allCoros = state.coros || []; 
+
+  const [isLoading, setIsLoading] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      const loadData = async () => {
+        setIsLoading(true);
+        if (reloadSession) await reloadSession();
+        setTimeout(() => setIsLoading(false), 500);
+      };
+      loadData();
+    }, [])
+  );
 
   const [activeFilter, setActiveFilter] = useState('Todos');
   const [isModalVisible, setModalVisible] = useState(false);
@@ -42,11 +64,13 @@ export const MembersView = () => {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [dateObj, setDateObj] = useState(new Date(2000, 0, 1));
 
-  // 👇 LÓGICA DE PAGINACIÓN 👇
+  // 👇 ESTADOS PARA EL NUEVO MODAL DE ELIMINACIÓN 👇
+  const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
+  const [memberToDelete, setMemberToDelete] = useState<User | null>(null);
+
   const ITEMS_PER_PAGE = 5;
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Reiniciar la página a 1 cuando se cambia de filtro o cambia la cantidad de usuarios
   useEffect(() => {
     setCurrentPage(1);
   }, [activeFilter, allUsers.length]);
@@ -57,14 +81,12 @@ export const MembersView = () => {
     return [...baseFilters, ...churchFilters];
   }, [allCoros]);
 
-  // 👇 FILTRADO Y ORDENAMIENTO ALFABÉTICO 👇
   const filteredUsers = useMemo(() => {
     let result = allUsers;
     if (activeFilter === 'Cantantes') result = result.filter(u => u.es_cantante);
     else if (activeFilter === 'Músicos') result = result.filter(u => u.es_musico);
     else if (activeFilter !== 'Todos') result = result.filter(u => u.coro === activeFilter);
     
-    // Ordenamiento Alfabético
     return result.sort((a, b) => {
       const nameA = `${a.nombre} ${a.apellido}`.trim().toLowerCase();
       const nameB = `${b.nombre} ${b.apellido}`.trim().toLowerCase();
@@ -72,7 +94,6 @@ export const MembersView = () => {
     });
   }, [allUsers, activeFilter]);
 
-  // Cálculos de Paginación
   const totalPages = Math.ceil(filteredUsers.length / ITEMS_PER_PAGE) || 1;
   const paginatedUsers = filteredUsers.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
 
@@ -81,7 +102,6 @@ export const MembersView = () => {
     defaultValues: { nombreCompleto: '', fecha_nacimiento: '', es_cantante: false, es_musico: false, instrumento: '', coro: '', correo: '', password: '' }
   });
 
-  const watchCantante = watch('es_cantante');
   const watchMusico = watch('es_musico');
 
   const formatSelectedDate = (date: Date) => {
@@ -115,10 +135,15 @@ export const MembersView = () => {
   };
 
   const showOptions = (user: User) => {
-    Alert.alert(`${user.nombre} ${user.apellido}`, '¿Deseas deshabilitar/eliminar a este integrante?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', onPress: () => deleteUser(user.id), style: 'destructive' }
-    ]);
+    setMemberToDelete(user);
+    setIsDeleteModalVisible(true);
+  };
+
+  const executeDelete = () => {
+    if (memberToDelete) {
+      deleteUser(memberToDelete.id);
+      setMemberToDelete(null);
+    }
   };
 
   const onSubmit = async (data: MemberFormData) => {
@@ -126,7 +151,6 @@ export const MembersView = () => {
     const [dia, mes, anio] = data.fecha_nacimiento.split('/');
     const fechaDB = `${anio}-${mes}-${dia}`;
 
-    // Ya no dependemos de "Polivalente"
     let rolCalculadoText = 'Ninguno';
     if(data.es_cantante && data.es_musico) rolCalculadoText = 'Músico y Cantante';
     else if(data.es_cantante) rolCalculadoText = 'Cantante';
@@ -150,10 +174,9 @@ export const MembersView = () => {
 
   const getAvatarProps = (nombre: string, apellido: string) => {
     const initials = `${nombre?.charAt(0) || ''}${apellido ? apellido.charAt(0) : ''}`.toUpperCase();
-    return { initials, bgColor: '#10b981' }; // Color fijo verde como en tu imagen
+    return { initials, bgColor: '#10b981' }; 
   };
 
-  // 👇 NUEVO RENDERIZADO DE CARD TIPO "image_8245b1.png" 👇
   const renderMemberCard = ({ item }: { item: any }) => {
     const { initials, bgColor } = getAvatarProps(item.nombre, item.apellido);
 
@@ -163,58 +186,86 @@ export const MembersView = () => {
         activeOpacity={0.8}
         onPress={() => handleOpenEdit(item)} 
       >
-        {/* Botón de Tacho / Eliminar */}
-        <TouchableOpacity style={styles.deleteBtn} onPress={(e) => { e.stopPropagation(); showOptions(item); }}>
-          <Text style={styles.deleteIcon}>🗑️</Text>
-        </TouchableOpacity>
-
         <View style={[styles.avatar, { backgroundColor: bgColor }]}>
           <Text style={styles.avatarText}>{initials}</Text>
         </View>
         
         <View style={styles.cardContent}>
           <Text style={styles.memberName}>{item.nombre} {item.apellido}</Text>
-          <Text style={styles.memberDate}>🎂 {item.fecha_nacimiento}</Text>
           
-          {/* Fila de Etiquetas */}
+          <View style={styles.dateRow}>
+            <Ionicons name="gift-outline" size={14} color="#94a3b8" style={{ marginRight: 6 }} />
+            <Text style={styles.memberDate}>{item.fecha_nacimiento}</Text>
+          </View>
+          
           <View style={styles.tagsContainer}>
             {item.es_musico && (
               <View style={[styles.roleTag, { backgroundColor: '#f0fdf4', borderColor: '#a2d29f' }]}>
-                <Text style={[styles.roleTagText, { color: '#16a34a' }]}>🎵 MÚSICO</Text>
+                <Ionicons name="musical-notes" size={12} color="#16a34a" style={{ marginRight: 4 }} />
+                <Text style={[styles.roleTagText, { color: '#16a34a' }]}>MÚSICO</Text>
               </View>
             )}
-            
             {item.es_cantante && (
               <View style={[styles.roleTag, { backgroundColor: '#faf5ff', borderColor: '#cbb6e1' }]}>
-                <Text style={[styles.roleTagText, { color: '#9333ea' }]}>🎤 CANTANTE</Text>
+                <Ionicons name="mic" size={12} color="#9333ea" style={{ marginRight: 4 }} />
+                <Text style={[styles.roleTagText, { color: '#9333ea' }]}>CANTANTE</Text>
               </View>
             )}
-
             {item.coro && (
               <View style={[styles.instrumentTag, {backgroundColor: '#f1f5f9'}]}>
-                <Text style={styles.instrumentTagText}>🏛️ {item.coro}</Text>
+                <Ionicons name="business-outline" size={12} color="#475569" style={{ marginRight: 4 }} />
+                <Text style={styles.instrumentTagText}>{item.coro}</Text>
               </View>
             )}
           </View>
 
-          {/* Fila del Instrumento separada */}
           {item.es_musico && item.instrumento && (
             <View style={[styles.instrumentTag, { alignSelf: 'flex-start', marginTop: 6 }]}>
-              <Text style={styles.instrumentTagText}>🎸 {item.instrumento}</Text>
+              <MaterialCommunityIcons name="guitar-acoustic" size={14} color="#475569" style={{ marginRight: 4 }} />
+              <Text style={styles.instrumentTagText}>{item.instrumento}</Text>
             </View>
           )}
         </View>
+
+        <TouchableOpacity style={styles.dotsBtn} onPress={(e) => { e.stopPropagation(); showOptions(item); }}>
+          <Ionicons name="ellipsis-vertical" size={20} color="#94a3b8" />
+        </TouchableOpacity>
       </TouchableOpacity>
     );
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      
+      <LoadingModal visible={isLoading} message="Cargando integrantes..." />
+
+      {/* 👇 MODAL DE ELIMINACIÓN MODERNO 👇 */}
+      <ConfirmModal 
+        visible={isDeleteModalVisible}
+        title={memberToDelete ? `${memberToDelete.nombre} ${memberToDelete.apellido}` : 'Eliminar'}
+        message="¿Deseas deshabilitar/eliminar a este integrante del coro?"
+        confirmText="Sí, eliminar"
+        onCancel={() => setIsDeleteModalVisible(false)}
+        onConfirm={executeDelete}
+      />
+
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}><Text style={styles.backBtnIcon}>←</Text></TouchableOpacity>
-          <Text style={styles.headerTitle}>Integrantes</Text>
+          <View style={styles.headerLeft}>
+            <View style={styles.logoContainer}>
+              <View style={styles.logoIconBg}>
+                <Ionicons name="musical-notes" size={16} color="white" />
+              </View>
+              <Text style={styles.appTitle}>CoroSync</Text>
+            </View>
+            <Text style={styles.sectionTitle}>Integrantes</Text>
+          </View>
+
+          <TouchableOpacity style={styles.hamburgerBtn} onPress={() => navigation.openDrawer()}>
+            <Feather name="menu" size={20} color="#1e293b" />
+          </TouchableOpacity>
         </View>
+
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtersContainer}>
           {filters.map((filter) => (
             <FilterChip key={filter} label={filter} isActive={activeFilter === filter} onPress={() => setActiveFilter(filter)} />
@@ -223,14 +274,13 @@ export const MembersView = () => {
       </View>
 
       <FlatList 
-        data={paginatedUsers} // Usamos la data paginada
+        data={paginatedUsers} 
         keyExtractor={(item) => item.id} 
         renderItem={renderMemberCard} 
         contentContainerStyle={styles.listContent} 
         showsVerticalScrollIndicator={false} 
       />
 
-      {/* BARRA DE PAGINACIÓN */}
       <View style={[styles.paginationBar, { paddingBottom: Math.max(insets.bottom + 10, 50) }]}>
         <TouchableOpacity 
           style={[styles.pageBtn, currentPage === 1 && styles.pageBtnDisabled]} 
@@ -251,30 +301,34 @@ export const MembersView = () => {
         </TouchableOpacity>
       </View>
 
-      {/* 👇 BOTÓN FLOTANTE (Subido para no tapar la paginación) 👇 */}
       <TouchableOpacity 
         style={[styles.fabContainer, { bottom: insets.bottom + 70 }]} 
         activeOpacity={0.9} 
         onPress={handleOpenNew}
       >
-        <View style={styles.fab}><Text style={styles.fabText}>+</Text></View>
+        <View style={styles.fab}>
+          <Feather name="plus" size={32} color="white" />
+        </View>
       </TouchableOpacity>
 
+      {/* MODAL DE EDICIÓN / CREACIÓN */}
       <Modal visible={isModalVisible} transparent={true} animationType="fade">
         <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-            <TouchableOpacity style={styles.closeModalBtn} onPress={() => setModalVisible(false)}><Text style={{color: '#64748b', fontWeight: 'bold'}}>✕</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.closeModalBtn} onPress={() => setModalVisible(false)}>
+              <Ionicons name="close" size={20} color="#64748b" />
+            </TouchableOpacity>
 
             <Text style={styles.modalTitle}>{memberToEdit ? (isReadOnly ? 'Detalles de Integrante' : 'Editar Integrante') : 'Nuevo Integrante'}</Text>
             
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1, marginBottom: 16 }}>
               <View pointerEvents={isReadOnly ? 'none' : 'auto'} style={{ opacity: isReadOnly ? 0.9 : 1 }}>
                 
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>NOMBRE Y APELLIDO</Text>
                   <Controller control={control} name="nombreCompleto" render={({ field: { onChange, value } }) => (
                     <View style={[styles.inputWithIcon, errors.nombreCompleto && styles.inputError]}>
-                      <Text style={styles.iconInside}>👤</Text>
+                      <Ionicons name="person-outline" size={18} color="#94a3b8" style={{ marginRight: 10 }} />
                       <TextInput style={styles.inputBorderLess} placeholder="Ej. Juan Pérez" value={value} onChangeText={onChange} />
                     </View>
                   )}/>
@@ -286,7 +340,7 @@ export const MembersView = () => {
                     <>
                       <TouchableOpacity style={[styles.inputWithIcon, errors.fecha_nacimiento && styles.inputError]} onPress={() => setShowDatePicker(true)}>
                         <TextInput style={styles.inputBorderLess} placeholder="DD/MM/AAAA" value={value} editable={false} pointerEvents="none" />
-                        <Text style={styles.iconInside}>📅</Text>
+                        <Ionicons name="calendar-outline" size={18} color="#94a3b8" />
                       </TouchableOpacity>
                       {showDatePicker && (
                         <DateTimePicker value={dateObj} mode="date" display="default" onChange={(e, selectedDate) => { setShowDatePicker(false); if (selectedDate) { setDateObj(selectedDate); onChange(formatSelectedDate(selectedDate)); } }}/>
@@ -301,16 +355,16 @@ export const MembersView = () => {
                     <>
                       <TouchableOpacity style={styles.dropdownButton} onPress={() => setShowCoroModal(true)}>
                         <View style={{flexDirection: 'row', alignItems: 'center'}}>
-                          <Text style={[styles.iconInside, {marginRight: 10}]}>🏛️</Text>
+                          <Ionicons name="business-outline" size={18} color="#94a3b8" style={{ marginRight: 10 }} />
                           <Text style={[styles.inputBorderLess, !value && { color: '#94a3b8', paddingVertical: 0 }]}>
                             {value || 'Seleccionar coro...'}
                           </Text>
                         </View>
-                        <Text style={styles.iconInside}>⌄</Text>
+                        <Ionicons name="chevron-down" size={18} color="#94a3b8" />
                       </TouchableOpacity>
 
                       <Modal visible={showCoroModal} transparent animationType="fade">
-                        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowCoroModal(false)}>
+                        <TouchableOpacity style={styles.modalOverlayCoro} activeOpacity={1} onPress={() => setShowCoroModal(false)}>
                           <View style={styles.dropdownMenu}>
                             {allCoros.length === 0 ? (
                               <Text style={{padding: 20, textAlign: 'center', color: '#94a3b8'}}>No hay coros creados.</Text>
@@ -318,6 +372,7 @@ export const MembersView = () => {
                               allCoros.map((coro, index) => (
                                 <TouchableOpacity key={coro.id} style={[styles.dropdownItem, value === coro.nombre && styles.dropdownItemSelected, index === allCoros.length - 1 && {borderBottomWidth: 0}]} onPress={() => { onChange(coro.nombre); setShowCoroModal(false); }}>
                                   <Text style={[styles.dropdownItemText, value === coro.nombre && { color: '#2563eb', fontWeight: 'bold' }]}>{coro.nombre}</Text>
+                                  {value === coro.nombre && <Ionicons name="checkmark" size={18} color="#2563eb" />}
                                 </TouchableOpacity>
                               ))
                             )}
@@ -344,13 +399,19 @@ export const MembersView = () => {
 
                 <View style={styles.rolesBox}>
                   <View style={styles.switchRow}>
-                    <Text style={styles.switchLabel}>🎤 ¿Es Cantante?</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Ionicons name="mic-outline" size={18} color="#475569" style={{ marginRight: 8 }} />
+                      <Text style={styles.switchLabel}>¿Es Cantante?</Text>
+                    </View>
                     <Controller control={control} name="es_cantante" render={({ field: { onChange, value } }) => (
                       <Switch value={value} onValueChange={onChange} trackColor={{ false: '#cbd5e1', true: '#93c5fd' }} thumbColor={value ? '#2563eb' : '#f8fafc'} />
                     )}/>
                   </View>
                   <View style={styles.switchRow}>
-                    <Text style={styles.switchLabel}>🎵 ¿Es Músico?</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Ionicons name="musical-notes-outline" size={18} color="#475569" style={{ marginRight: 8 }} />
+                      <Text style={styles.switchLabel}>¿Es Músico?</Text>
+                    </View>
                     <Controller control={control} name="es_musico" render={({ field: { onChange, value } }) => (
                       <Switch value={value} onValueChange={onChange} trackColor={{ false: '#cbd5e1', true: '#93c5fd' }} thumbColor={value ? '#2563eb' : '#f8fafc'} />
                     )}/>
@@ -366,18 +427,19 @@ export const MembersView = () => {
                   )}
                 </View>
               </View>
-
-              <View style={styles.modalActions}>
-                {isReadOnly ? (
-                  <CustomButton title="✏️ Editar Integrante" variant="primary" onPress={() => setIsReadOnly(false)} style={{ flex: 1 }} />
-                ) : (
-                  <>
-                    <CustomButton title="Cancelar" variant="secondary" onPress={() => setModalVisible(false)} style={{flex: 1}} />
-                    <CustomButton title={memberToEdit ? "Guardar Cambios" : "Agregar"} variant="primary" onPress={handleSubmit(onSubmit)} disabled={!isValid || !isDirty} style={{flex: 1}} />
-                  </>
-                )}
-              </View>
             </ScrollView>
+
+            <View style={styles.modalActions}>
+              {isReadOnly ? (
+                <CustomButton title="Editar Integrante" variant="primary" onPress={() => setIsReadOnly(false)} style={{ flex: 1 }} />
+              ) : (
+                <>
+                  <CustomButton title="Cancelar" variant="secondary" onPress={() => setModalVisible(false)} style={{flex: 1}} />
+                  <CustomButton title={memberToEdit ? "Guardar Cambios" : "Agregar"} variant="primary" onPress={handleSubmit(onSubmit)} disabled={!isValid || !isDirty} style={{flex: 1}} />
+                </>
+              )}
+            </View>
+
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -385,103 +447,71 @@ export const MembersView = () => {
   );
 };
 
-// frontend-snc/src/screens/Integrantes/views/MembersView.tsx
-
 const styles = StyleSheet.create({
-  // ==========================================
-  // 1. ESTRUCTURA BASE Y CABECERA (HEADER)
-  // ==========================================
   safeArea: { flex: 1, backgroundColor: '#f8fafc' },
+  
   header: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, backgroundColor: '#ffffff', zIndex: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, gap: 16 },
-  headerTitle: { fontSize: 22, fontWeight: '900', color: '#1e293b' },
+  headerTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 },
+  headerLeft: { flexDirection: 'column' },
+  logoContainer: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  logoIconBg: { backgroundColor: '#2563eb', padding: 6, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  appTitle: { fontSize: 18, fontWeight: '900', color: '#1e293b', letterSpacing: -0.5 },
+  sectionTitle: { fontSize: 26, fontWeight: 'bold', color: '#1e293b' },
   
-  // Botón de retroceso (Flecha)
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center' },
-  backBtnIcon: { fontSize: 20, color: '#475569', fontWeight: 'bold' },
-  
-  // Contenedor de las pastillas de filtros (Todos, Cantantes, etc.)
+  hamburgerBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2, marginTop: 4 },
+
   filtersContainer: { gap: 8, paddingRight: 24 },
 
-  // ==========================================
-  // 2. LISTA PRINCIPAL Y TARJETAS DE INTEGRANTES
-  // ==========================================
-  // paddingBottom: 120 evita que las últimas tarjetas queden ocultas bajo la barra de paginación
   listContent: { padding: 24, paddingBottom: 120 }, 
   
-  // Contenedor principal de cada integrante
-  card: { backgroundColor: '#ffffff', borderRadius: 16, padding: 16, marginBottom: 16, flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1, borderColor: '#f1f5f9', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2, position: 'relative' },
-  cardContent: { flex: 1, paddingRight: 24 }, // paddingRight evita que el texto se superponga con el botón de eliminar
+  card: { backgroundColor: '#ffffff', borderRadius: 16, padding: 16, marginBottom: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#f1f5f9', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2, position: 'relative' },
+  cardContent: { flex: 1, paddingRight: 10 }, 
   
-  // Textos de la tarjeta
   memberName: { fontSize: 18, fontWeight: 'bold', color: '#1e293b', marginBottom: 4 },
-  memberDate: { fontSize: 13, color: '#94a3b8', marginBottom: 12 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  memberDate: { fontSize: 13, color: '#94a3b8' },
 
-  // Avatar circular con iniciales
-  avatar: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', marginRight: 16, marginTop: 4 },
+  avatar: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   avatarText: { color: '#ffffff', fontSize: 24, fontWeight: 'bold', letterSpacing: 1 },
 
-  // Botón de Eliminar (Tacho de basura en la esquina de la tarjeta)
-  deleteBtn: { position: 'absolute', top: 12, right: 12, backgroundColor: '#fef2f2', padding: 6, borderRadius: 8, borderWidth: 1, borderColor: '#fee2e2', zIndex: 10 },
-  deleteIcon: { fontSize: 14 },
+  dotsBtn: { padding: 8, justifyContent: 'center', alignItems: 'center' },
 
-  // ==========================================
-  // 3. ETIQUETAS (TAGS) DENTRO DE LAS TARJETAS
-  // ==========================================
   tagsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  
-  // Etiqueta de Rol (Cantante/Músico)
-  roleTag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, borderWidth: 1 },
+  roleTag: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, borderWidth: 1 },
   roleTagText: { fontSize: 10, fontWeight: 'bold', letterSpacing: 0.5 },
-  
-  // Etiqueta de Instrumento o Coro asignado
-  instrumentTag: { backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#e2e8f0' },
+  instrumentTag: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#e2e8f0' },
   instrumentTagText: { fontSize: 10, fontWeight: '600', color: '#475569' },
 
-  // ==========================================
-  // 4. BARRA DE PAGINACIÓN (Anterior / Siguiente)
-  // ==========================================
   paginationBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: '#e2e8f0', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 15, paddingTop: 24, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 50 },
   pageBtn: { paddingVertical: 13, paddingHorizontal: 16, backgroundColor: '#f1f5f9', borderRadius: 8 },
-  pageBtnDisabled: { backgroundColor: '#f8fafc', opacity: 0.5 }, // Estilo cuando no se puede hacer clic
+  pageBtnDisabled: { backgroundColor: '#f8fafc', opacity: 0.5 }, 
   pageBtnText: { fontSize: 13, fontWeight: '700', color: '#2563eb' },
   pageInfoText: { fontSize: 13, fontWeight: '600', color: '#475569' },
 
-  // ==========================================
-  // 5. BOTÓN FLOTANTE (+)
-  // ==========================================
   fabContainer: { position: 'absolute', right: 24, zIndex: 999, elevation: 999 },
   fab: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center', shadowColor: '#2563eb', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 8, borderWidth: 2, borderColor: '#ffffff' },
-  fabText: { color: '#ffffff', fontSize: 32, fontWeight: '300', marginTop: -2 },
 
-  // ==========================================
-  // 6. MODAL (FORMULARIO DE CREACIÓN/EDICIÓN)
-  // ==========================================
-  // Fondo oscuro semitransparente
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalContent: { width: '100%', backgroundColor: '#ffffff', borderRadius: 24, padding: 24, maxHeight: '90%', shadowColor: '#000', shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
-  modalTitle: { fontSize: 20, fontWeight: '900', color: '#1e293b', marginBottom: 24, paddingRight: 30 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'flex-end', flexDirection: 'row' },
+  modalOverlayCoro: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalContent: { width: '100%', backgroundColor: '#ffffff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '90%', shadowColor: '#000', shadowOffset: {width: 0, height: -10}, shadowOpacity: 0.15, shadowRadius: 20, elevation: 15 },
+  modalTitle: { fontSize: 20, fontWeight: '900', color: '#1e293b', marginBottom: 20, paddingRight: 30 },
   closeModalBtn: { position: 'absolute', top: 20, right: 20, width: 32, height: 32, backgroundColor: '#f1f5f9', borderRadius: 16, justifyContent: 'center', alignItems: 'center', zIndex: 10 },
-  modalActions: { flexDirection: 'row', gap: 12, marginTop: 8 }, // Contenedor de botones Guardar/Cancelar
+  modalActions: { flexDirection: 'row', gap: 12, marginTop: 4 }, 
 
-  // Elementos de formulario (Inputs)
   inputGroup: { marginBottom: 16 },
   label: { fontSize: 11, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: 8 },
   input: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, color: '#1e293b', fontWeight: '600' },
   inputWithIcon: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16 },
   inputBorderLess: { flex: 1, paddingVertical: 14, fontSize: 15, color: '#1e293b', fontWeight: '600' },
-  inputError: { borderColor: '#ef4444' }, // Borde rojo cuando hay error de validación
-  iconInside: { fontSize: 16, color: '#94a3b8' },
+  inputError: { borderColor: '#ef4444' }, 
 
-  // Caja de Roles y Switches (Cantante / Músico)
   rolesBox: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 16, padding: 16, marginBottom: 24 },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   switchLabel: { fontSize: 15, fontWeight: '600', color: '#475569' },
 
-  // Selector de Coro (Dropdown dentro del Modal)
   dropdownButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14 },
   dropdownMenu: { width: '80%', backgroundColor: '#ffffff', borderRadius: 12, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
-  dropdownItem: { paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  dropdownItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   dropdownItemSelected: { backgroundColor: '#eff6ff' },
   dropdownItemText: { fontSize: 15, color: '#475569', fontWeight: '500' },
 });

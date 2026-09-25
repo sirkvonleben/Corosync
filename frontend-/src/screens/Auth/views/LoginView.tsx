@@ -5,13 +5,16 @@ import {
   View, Text, TextInput, StyleSheet, KeyboardAvoidingView, 
   Platform, TouchableWithoutFeedback, Keyboard, Alert, TouchableOpacity, Modal, ScrollView
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import { collection, query, where, getDocs } from 'firebase/firestore'; // <-- NUEVO PARA BUSCAR INTEGRANTES
+import { collection, query, where, getDocs } from 'firebase/firestore'; 
+
+// Íconos Vectoriales de Expo
+import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../../../config/firebase'; 
 import { CustomButton } from '../../../components/CustomButton';
@@ -19,7 +22,7 @@ import { CustomButton } from '../../../components/CustomButton';
 const authSchema = z.object({
   email: z.string().email('Ingresa un correo válido').min(1, 'El correo es obligatorio'),
   password: z.string().min(6, 'Mínimo 6 caracteres'),
-  country: z.string().optional(), // Solo usado al crear cuenta de director
+  country: z.string().optional(), 
 });
 
 type AuthFormData = z.infer<typeof authSchema>;
@@ -46,7 +49,7 @@ export const LoginView = ({ onLoginSuccess }: LoginViewProps) => {
   const handleTabChange = (tab: 'Director' | 'Integrante') => {
     setActiveTab(tab);
     setIsCreatingAccount(false);
-    reset(); // Limpia los campos al cambiar de pestaña
+    reset(); 
   };
 
   // --- LÓGICA 1: LOGIN DE DIRECTOR (FIREBASE AUTH) ---
@@ -61,7 +64,7 @@ export const LoginView = ({ onLoginSuccess }: LoginViewProps) => {
       if (storedProfile) displayName = JSON.parse(storedProfile).name;
       
       setIsLoading(false);
-      onLoginSuccess(displayName, 'director'); // Pasamos el rol
+      onLoginSuccess(displayName, 'director'); 
     } catch (error: any) {
       setIsLoading(false);
       Alert.alert('Acceso Denegado', 'Correo o contraseña incorrectos.');
@@ -90,19 +93,16 @@ export const LoginView = ({ onLoginSuccess }: LoginViewProps) => {
   const onIntegranteLogin = async (data: AuthFormData) => {
     setIsLoading(true);
     try {
-      // Buscamos en la colección "users" a alguien que tenga este correo Y esta contraseña
       const q = query(collection(db, 'users'), where('correo', '==', data.email.toLowerCase().trim()), where('password', '==', data.password));
       const querySnapshot = await getDocs(q);
 
       if (!querySnapshot.empty) {
-        // ¡Se encontró al integrante!
         const integranteData = querySnapshot.docs[0].data();
         
-        // Guardamos su ID temporalmente en AsyncStorage para la sesión local
         await AsyncStorage.setItem('@integrante_session', JSON.stringify({ id: querySnapshot.docs[0].id, ...integranteData }));
         
         setIsLoading(false);
-        onLoginSuccess(`${integranteData.nombre}`, 'integrante'); // Pasamos el rol
+        onLoginSuccess(`${integranteData.nombre}`, 'integrante'); 
       } else {
         setIsLoading(false);
         Alert.alert('Acceso Denegado', 'Correo o contraseña de integrante incorrectos. Pídele a tu Director que verifique tus credenciales.');
@@ -129,12 +129,14 @@ export const LoginView = ({ onLoginSuccess }: LoginViewProps) => {
           <View style={styles.content}>
             
             <View style={styles.headerContainer}>
-              <View style={styles.logoPlaceholder}><Text style={styles.logoText}>🎵</Text></View>
+              <View style={styles.logoPlaceholder}>
+                {/* Ícono Profesional de Nota Musical */}
+                <Ionicons name="musical-notes" size={32} color="#2563eb" />
+              </View>
               <Text style={styles.title}>CoroSync</Text>
               <Text style={styles.subtitle}>Inicia sesión para planificar tus eventos y repertorios.</Text>
             </View>
 
-            {/* 👇 PESTAÑAS ESTILO IMAGE_81BA9B 👇 */}
             <View style={styles.tabsWrapper}>
               <TouchableOpacity style={[styles.tabBtn, activeTab === 'Director' ? styles.tabActive : styles.tabInactive]} onPress={() => handleTabChange('Director')}>
                 <Text style={[styles.tabText, activeTab === 'Director' ? styles.tabTextActive : styles.tabTextInactive]}>Director</Text>
@@ -170,7 +172,8 @@ export const LoginView = ({ onLoginSuccess }: LoginViewProps) => {
                       <TouchableOpacity style={[styles.input, { justifyContent: 'center' }, errors.country && styles.inputError]} onPress={() => setShowCountryModal(true)}>
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                           <Text style={{ color: value ? '#1e293b' : '#94a3b8', fontSize: 15, fontWeight: '500' }}>{value || 'Selecciona tu país'}</Text>
-                          <Text style={{ color: '#94a3b8', fontSize: 16 }}>⌄</Text>
+                          {/* Ícono de Flecha Desplegable */}
+                          <Ionicons name="chevron-down" size={18} color="#94a3b8" />
                         </View>
                       </TouchableOpacity>
                       <Modal visible={showCountryModal} transparent animationType="fade">
@@ -203,7 +206,7 @@ export const LoginView = ({ onLoginSuccess }: LoginViewProps) => {
                     <Text style={styles.blackBadgeText}>volver a Iniciar Sesión</Text>
                   </TouchableOpacity>
                 ) : (
-                  <View style={{flex: 1}}/> /* Espaciador para Integrantes */
+                  <View style={{flex: 1}}/>
                 )}
 
                 {(!isCreatingAccount) && (
@@ -236,7 +239,6 @@ const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: 400, alignSelf: 'center' },
   headerContainer: { alignItems: 'center', marginBottom: 30 },
   logoPlaceholder: { width: 64, height: 64, backgroundColor: '#eff6ff', borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  logoText: { fontSize: 32 },
   title: { fontSize: 28, fontWeight: '900', color: '#1e293b', marginBottom: 8, letterSpacing: -0.5 },
   subtitle: { fontSize: 14, color: '#64748b', textAlign: 'center', paddingHorizontal: 20 },
   

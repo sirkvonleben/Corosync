@@ -14,6 +14,10 @@ import { BlurView } from 'expo-blur';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+
+// Íconos Vectoriales de Expo
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+
 import { useCoroStore } from '../../store/useCoroStore';
 import { RolCalculado } from '../../models/types';
 
@@ -120,7 +124,7 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
           <View style={styles.header}>
             <Text style={styles.title}>Nuevo Integrante</Text>
             <TouchableOpacity onPress={handleCancel} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>✕</Text>
+              <Ionicons name="close" size={20} color="#64748b" />
             </TouchableOpacity>
           </View>
 
@@ -128,7 +132,7 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
             
             <View style={styles.photoUploadContainer}>
               <TouchableOpacity style={styles.photoUploadCircle}>
-                <Text style={styles.photoUploadIcon}>📷</Text>
+                <Ionicons name="camera-outline" size={26} color="#60a5fa" style={{ marginBottom: 4 }} />
                 <Text style={styles.photoUploadText}>SUBIR</Text>
               </TouchableOpacity>
             </View>
@@ -174,7 +178,9 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
             <View style={styles.togglesContainer}>
               <View style={styles.toggleRow}>
                 <View style={styles.toggleLabelGroup}>
-                  <View style={[styles.iconBox, { backgroundColor: '#f3e8ff' }]}><Text style={{fontSize: 12}}>🎤</Text></View>
+                  <View style={[styles.iconBox, { backgroundColor: '#f3e8ff' }]}>
+                    <Ionicons name="mic" size={14} color="#9333ea" />
+                  </View>
                   <Text style={styles.toggleLabel}>¿Es Cantante?</Text>
                 </View>
                 <Controller
@@ -194,7 +200,9 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
               
               <View style={styles.toggleRow}>
                 <View style={styles.toggleLabelGroup}>
-                  <View style={[styles.iconBox, { backgroundColor: '#d1fae5' }]}><Text style={{fontSize: 12}}>🎸</Text></View>
+                  <View style={[styles.iconBox, { backgroundColor: '#d1fae5' }]}>
+                    <MaterialCommunityIcons name="guitar-acoustic" size={16} color="#10b981" />
+                  </View>
                   <Text style={styles.toggleLabel}>¿Es Músico?</Text>
                 </View>
                 <Controller
@@ -214,7 +222,8 @@ export const NewMemberModal = ({ visible, onClose }: NewMemberModalProps) => {
               {/* Lógica Condicional */}
               {(isCantante && isMusico) && (
                 <View style={styles.badgePolivalente}>
-                  <Text style={styles.badgeText}>⭐ Rol asignado: Polivalente</Text>
+                  <Ionicons name="star" size={12} color="#b45309" style={{ marginRight: 6 }} />
+                  <Text style={styles.badgeText}>Rol asignado: Polivalente</Text>
                 </View>
               )}
 
@@ -297,11 +306,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  closeBtnText: {
-    color: '#64748b',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
   form: {
     marginBottom: 24,
   },
@@ -319,10 +323,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#eff6ff',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  photoUploadIcon: {
-    fontSize: 24,
-    marginBottom: 2,
   },
   photoUploadText: {
     fontSize: 10,
@@ -392,6 +392,7 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   badgePolivalente: {
+    flexDirection: 'row',
     backgroundColor: '#fef3c7', 
     borderColor: '#fde68a', 
     borderWidth: 1,
@@ -399,6 +400,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 8,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: -4,
   },
   badgeText: {

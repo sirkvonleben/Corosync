@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Eventos/components/ManageMembersModal.tsx
 
-import React, { useState, useMemo, useEffect } from 'react'; // Agregamos useEffect
+import React, { useState, useMemo, useEffect } from 'react'; 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { 
   View, 
@@ -12,17 +12,20 @@ import {
   TextInput,
   ScrollView
 } from 'react-native';
+
+// Íconos Vectoriales de Expo
+import { Ionicons } from '@expo/vector-icons';
+
 import { useCoroStore } from '../../../store/useCoroStore';
 import { User } from '../../../models/types'; 
 
 interface ManageMembersModalProps {
   visible: boolean;
   onClose: () => void;
-  eventId: string; // 1. Descomentamos y hacemos obligatorio el ID del evento
+  eventId: string; 
 }
 
 export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersModalProps) => {
-  // 2. Extraemos el estado global y la nueva acción
   const allUsers = useCoroStore((state) => state.users);
   const events = useCoroStore((state) => state.events);
   const updateEventMembers = useCoroStore((state) => state.updateEventMembers);
@@ -31,20 +34,17 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('Todos');
 
-  // 3. EFECTO DE INICIALIZACIÓN: Cuando se abre el modal, cargamos los convocados actuales
   useEffect(() => {
     if (visible && eventId) {
       const currentEvent = events.find(e => e.id === eventId);
       if (currentEvent && currentEvent.convocados) {
         setSelectedIds(currentEvent.convocados);
       }
-      // Limpiamos los filtros al abrir el modal
       setSearchQuery('');
       setActiveFilter('Todos');
     }
   }, [visible, eventId, events]);
 
-  // 4. FUNCIÓN DE CONFIRMACIÓN (Despacho a Zustand)
   const handleConfirm = () => {
     updateEventMembers(eventId, selectedIds);
     onClose();
@@ -58,16 +58,18 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
     }
   };
 
-  // ... (getRoleIcon y filteredUsers se mantienen igual) ...
-  const getRoleIcon = (role?: string) => {
+  // Función actualizada para devolver el nombre del ícono vectorial
+  const getRoleIconName = (role?: string) => {
     switch (role?.toLowerCase()) {
-      case 'músico': return '🎸';
-      case 'cantante': return '🎤';
-      case 'polivalente': return '⭐';
-      default: return '👤';
+      case 'músico': return 'musical-notes';
+      case 'cantante': return 'mic';
+      case 'polivalente': return 'star';
+      default: return 'person';
     }
   };
+
   const insets = useSafeAreaInsets();
+  
   const filteredUsers = useMemo(() => {
     return allUsers.filter((user) => {
       const fullName = `${user.nombre} ${user.apellido}`.toLowerCase();
@@ -95,7 +97,8 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
       >
         <View style={styles.userInfo}>
           <View style={styles.avatarPlaceholder}>
-            <Text style={styles.avatarText}>{getRoleIcon(displayRole)}</Text>
+            {/* Ícono de Rol en lugar de Emoji */}
+            <Ionicons name={getRoleIconName(displayRole) as any} size={20} color={isSelected ? '#2563eb' : '#64748b'} />
           </View>
           <View>
             <Text style={styles.userName}>{item.nombre} {item.apellido}</Text>
@@ -104,7 +107,8 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
         </View>
 
         <View style={[styles.checkbox, isSelected && styles.checkboxActive]}>
-          {isSelected && <Text style={styles.checkIcon}>✓</Text>}
+          {/* Ícono Checkmark Nativo */}
+          {isSelected && <Ionicons name="checkmark" size={16} color="#ffffff" />}
         </View>
       </TouchableOpacity>
     );
@@ -114,7 +118,6 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
 
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
-      {/* ... (El resto del renderizado hasta llegar al botón final) ... */}
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           
@@ -126,7 +129,8 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
               </Text>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-              <Text style={styles.closeBtnText}>✕</Text>
+              {/* Botón de Cerrar Vectorial */}
+              <Ionicons name="close" size={20} color="#64748b" />
             </TouchableOpacity>
           </View>
 
@@ -163,14 +167,14 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={
               <View style={styles.emptyState}>
-                <Text style={styles.emptyStateIcon}>🔍</Text>
+                {/* Ícono de Búsqueda Vacía */}
+                <Ionicons name="search" size={48} color="#cbd5e1" style={{ marginBottom: 12 }} />
                 <Text style={styles.emptyStateText}>No se encontraron integrantes</Text>
               </View>
             }
           />
 
           <SafeAreaView style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-            {/* 5. VINCULAMOS LA FUNCIÓN handleConfirm AL BOTÓN */}
             <TouchableOpacity style={styles.btnSave} onPress={handleConfirm}>
               <Text style={styles.btnSaveText}>Confirmar Selección</Text>
             </TouchableOpacity>
@@ -182,8 +186,6 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
   );
 };
 
-// ... (Aquí se mantienen todos tus const styles = StyleSheet.create({...}))
-
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
@@ -194,7 +196,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    height: '85%', // Ligeramente más alto para acomodar el buscador
+    height: '85%', 
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
@@ -228,12 +230,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  closeBtnText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#64748b',
-  },
-  // Nuevos estilos para la sección de Filtros
   filterSection: {
     paddingHorizontal: 20,
     paddingTop: 20,
@@ -309,9 +305,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarText: {
-    fontSize: 20,
-  },
   userName: {
     fontSize: 15,
     fontWeight: '700',
@@ -337,20 +330,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#2563eb',
     borderColor: '#2563eb',
   },
-  checkIcon: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 40,
-  },
-  emptyStateIcon: {
-    fontSize: 32,
-    marginBottom: 12,
-    opacity: 0.5,
   },
   emptyStateText: {
     fontSize: 14,

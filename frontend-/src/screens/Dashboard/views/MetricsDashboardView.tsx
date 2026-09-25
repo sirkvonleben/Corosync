@@ -1,6 +1,6 @@
 // frontend-snc/src/screens/Dashboard/views/MetricsDashboardView.tsx
 
-import React, { useMemo, useState } from 'react'; // <-- IMPORTANTE: Agregamos useState
+import React, { useMemo, useState } from 'react'; 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { 
   View, 
@@ -12,10 +12,13 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
+// Íconos Vectoriales de Expo
+import { Ionicons } from '@expo/vector-icons';
+
 // Importaciones de estado y modelos locales
 import { useCoroStore } from '../../../store/useCoroStore';
 import { User } from '../../../models/types';
-import { BarChart } from 'react-native-chart-kit'; // <-- NUEVO: Importación del gráfico de barras
+import { BarChart } from 'react-native-chart-kit'; 
 
 const { width } = Dimensions.get('window');
 
@@ -82,14 +85,14 @@ export const MetricsDashboardView = () => {
       completedEvents: completedCount,
       globalAttendance: globalPercent,
       topMember: bestUser ? {
-        user: bestUser as User, // <--- SOLUCIÓN: Casting explícito
+        user: bestUser as User, 
         presentCount: maxAttendance,
         summonedCount: totalSummonedForBest
       } : null
     };
   }, [events, users]);
 
-  // <-- NUEVO: SCRUM-72 - Datos Mockeados para el gráfico de barras
+  // <-- SCRUM-72 - Datos Mockeados para el gráfico de barras
   const [barChartData] = useState({
     labels: ["Ene", "Feb", "Mar", "Abr", "May", "Jun"],
     datasets: [
@@ -99,7 +102,7 @@ export const MetricsDashboardView = () => {
     ]
   });
 
-  // <-- NUEVO: SCRUM-72 - Configuración visual del gráfico
+  // <-- SCRUM-72 - Configuración visual del gráfico
   const chartConfig = {
     backgroundColor: '#ffffff',
     backgroundGradientFrom: '#ffffff',
@@ -126,7 +129,8 @@ export const MetricsDashboardView = () => {
 
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backBtnIcon}>←</Text>
+          {/* Reemplazo: Flecha Nativa */}
+          <Ionicons name="arrow-back" size={24} color="#1e293b" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Métricas Generales</Text>
         <View style={{ width: 40 }} />
@@ -147,7 +151,8 @@ export const MetricsDashboardView = () => {
           <View style={styles.glassCard}>
             <View style={styles.cardHeader}>
               <View style={[styles.iconWrapper, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
-                <Text style={styles.cardIcon}>📊</Text>
+                {/* Reemplazo: Gráfico de Barras */}
+                <Ionicons name="bar-chart" size={22} color="#3b82f6" />
               </View>
               {metrics.globalAttendance >= 70 ? (
                 <Text style={styles.trendPositive}>↑ Óptimo</Text>
@@ -164,7 +169,8 @@ export const MetricsDashboardView = () => {
           <View style={styles.glassCard}>
             <View style={styles.cardHeader}>
               <View style={[styles.iconWrapper, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
-                <Text style={styles.cardIcon}>⛪</Text>
+                {/* Reemplazo: Edificio / Iglesia */}
+                <Ionicons name="business" size={22} color="#8b5cf6" />
               </View>
             </View>
             <View style={styles.cardBody}>
@@ -180,15 +186,22 @@ export const MetricsDashboardView = () => {
         {metrics.topMember ? (
           <View style={[styles.glassCard, styles.fullWidthCard]}>
             <View style={styles.starHeader}>
-              <Text style={styles.starTitle}>🌟 Asistencia Perfecta</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                {/* Reemplazo: Estrella de Asistencia */}
+                <Ionicons name="star" size={18} color="#f59e0b" style={{ marginRight: 6 }} />
+                <Text style={styles.starTitle}>Asistencia Perfecta</Text>
+              </View>
               <Text style={styles.starBadge}>Destacado</Text>
             </View>
             
             <View style={styles.memberRow}>
               <View style={styles.memberAvatar}>
-                <Text style={styles.avatarEmoji}>
-                  {metrics.topMember.user.rol_calculado === 'Músico' ? '🎸' : '🎤'}
-                </Text>
+                {/* Reemplazo: Íconos para Rol (Músico = Notas, Cantante = Micrófono) */}
+                <Ionicons 
+                  name={metrics.topMember.user.rol_calculado === 'Músico' ? 'musical-notes' : 'mic'} 
+                  size={24} 
+                  color="#64748b" 
+                />
               </View>
               <View style={styles.memberInfo}>
                 <Text style={styles.memberName}>
@@ -208,14 +221,15 @@ export const MetricsDashboardView = () => {
           </View>
         ) : (
           <View style={[styles.glassCard, styles.fullWidthCard, { alignItems: 'center', padding: 30 }]}>
-            <Text style={{ fontSize: 40, marginBottom: 10 }}>🌱</Text>
+            {/* Reemplazo: Estado Vacío (Planta/Semilla -> Hoja Nativa) */}
+            <Ionicons name="leaf-outline" size={48} color="#cbd5e1" style={{ marginBottom: 12 }} />
             <Text style={{ color: '#64748b', textAlign: 'center', fontWeight: '500' }}>
               Registra la asistencia del primer evento para revelar al integrante destacado.
             </Text>
           </View>
         )}
 
-        {/* <-- MODIFICADO: SCRUM-72 - Integración del Gráfico --> */}
+        {/* <-- SCRUM-72 - Integración del Gráfico --> */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Tendencia Histórica</Text>
           <Text style={styles.sectionSubtitle}>% Asistencia General (Ene - Jun)</Text>
@@ -288,11 +302,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ffffff',
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: '#1e293b',
-    fontWeight: 'bold',
-  },
   headerTitle: {
     fontSize: 18,
     fontWeight: '800',
@@ -355,9 +364,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  cardIcon: {
-    fontSize: 20,
   },
   trendPositive: {
     fontSize: 12,
@@ -434,9 +440,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 12,
   },
-  avatarEmoji: {
-    fontSize: 22,
-  },
   memberInfo: {
     flex: 1,
   },
@@ -474,7 +477,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1e293b',
   },
-  // NUEVOS ESTILOS PARA EL GRÁFICO (SCRUM-72)
   sectionSubtitle: {
     fontSize: 13,
     color: '#64748b',

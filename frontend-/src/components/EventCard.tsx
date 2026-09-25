@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { CoroEvent } from '../models/types';
 import { useCoroContext } from '../context/CoroContext'; 
 
@@ -78,7 +79,7 @@ export const EventCard = ({ evento, onDelete, onEdit, isDirector }: EventCardPro
               style={styles.deleteBtn} 
               onPress={(e) => { e.stopPropagation(); setShowDeleteModal(true); }}
             >
-              <Text style={styles.deleteIcon}>🗑️</Text>
+              <Ionicons name="trash-outline" size={14} color="#ef4444" />
             </TouchableOpacity>
           )}
 
@@ -102,19 +103,22 @@ export const EventCard = ({ evento, onDelete, onEdit, isDirector }: EventCardPro
             <View style={styles.rightColumn}>
               {seasonLabel && (
                 <View style={styles.infoBox}>
-                  <Text style={styles.infoBoxText}>⛪ {seasonLabel}</Text>
+                  <Ionicons name="business-outline" size={12} color="#475569" style={{ marginRight: 4 }} />
+                  <Text style={styles.infoBoxText}>{seasonLabel}</Text>
                 </View>
               )}
               
               {evento.coro && (
                 <View style={styles.infoBox}>
-                  <Text style={styles.infoBoxText}>🏛️ {evento.coro}</Text>
+                  <Ionicons name="home-outline" size={12} color="#475569" style={{ marginRight: 4 }} />
+                  <Text style={styles.infoBoxText}>{evento.coro}</Text>
                 </View>
               )}
               
               <View style={styles.statPillBlue}>
+                <Ionicons name="people" size={12} color="#2563eb" style={{ marginRight: 4 }} />
                 <Text style={styles.statTextBlue}>
-                  👥 {countIntegrantes > 0 ? `${countIntegrantes} Voces` : 'Sin asignar'}
+                  {countIntegrantes > 0 ? `${countIntegrantes} Voces` : 'Sin asignar'}
                 </Text>
               </View>
               
@@ -132,7 +136,7 @@ export const EventCard = ({ evento, onDelete, onEdit, isDirector }: EventCardPro
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalIconContainer}>
-              <Text style={styles.modalIcon}>⚠️</Text>
+              <Ionicons name="warning-outline" size={28} color="#d97706" />
             </View>
             <Text style={styles.modalTitle}>Eliminar Evento</Text>
             <Text style={styles.modalMessage}>¿Realmente desea eliminar el evento "{evento.titulo}"?</Text>
@@ -157,8 +161,7 @@ const styles = StyleSheet.create({
   sideIndicator: { width: 6 },
   cardMain: { flex: 1, padding: 16, position: 'relative' },
   
-  deleteBtn: { position: 'absolute', top: 12, right: 12, zIndex: 10, padding: 4, backgroundColor: '#fef2f2', borderRadius: 8, borderWidth: 1, borderColor: '#fee2e2' },
-  deleteIcon: { fontSize: 14 },
+  deleteBtn: { position: 'absolute', top: 12, right: 12, zIndex: 10, padding: 6, backgroundColor: '#fef2f2', borderRadius: 8, borderWidth: 1, borderColor: '#fee2e2' },
   
   columnsWrapper: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' },
   
@@ -170,14 +173,14 @@ const styles = StyleSheet.create({
   descriptionText: { fontSize: 13, color: '#94a3b8', fontStyle: 'italic', lineHeight: 18 }, 
   
   // Columna Derecha
-  rightColumn: { alignItems: 'flex-end', justifyContent: 'flex-start', paddingTop: 28 }, // paddingTop para no chocar con el botón borrar
+  rightColumn: { alignItems: 'flex-end', justifyContent: 'flex-start', paddingTop: 28 }, 
   infoBox: { borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#ffffff', flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   infoBoxText: { fontSize: 11, fontWeight: '600', color: '#475569' },
   
-  statPillBlue: { backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, borderWidth: 1, borderColor: '#bfdbfe', marginBottom: 12 },
+  statPillBlue: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, borderWidth: 1, borderColor: '#bfdbfe', marginBottom: 12 },
   statTextBlue: { fontSize: 11, fontWeight: '700', color: '#2563eb' },
   
-  dateBlock: { alignItems: 'flex-end', marginTop: 'auto' }, // Empuja la fecha al final de la tarjeta
+  dateBlock: { alignItems: 'flex-end', marginTop: 'auto' }, 
   dateText: { fontSize: 16, fontWeight: '900', color: '#1e293b' },
   timeText: { fontSize: 13, color: '#64748b', marginTop: 2, fontWeight: '500' },
 
@@ -185,7 +188,6 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalContent: { width: '100%', backgroundColor: '#ffffff', borderRadius: 20, padding: 24, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
   modalIconContainer: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#fffbeb', justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  modalIcon: { fontSize: 28 },
   modalTitle: { fontSize: 20, fontWeight: '800', color: '#1e293b', marginBottom: 8 },
   modalMessage: { fontSize: 14, color: '#475569', textAlign: 'center', marginBottom: 24, lineHeight: 20 },
   modalActions: { flexDirection: 'row', gap: 12, width: '100%' },

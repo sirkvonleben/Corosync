@@ -1,209 +1,226 @@
-// frontend-snc/src/navigation/AppRouter.tsx 
+// frontend-snc/src/navigation/AppRouter.tsx
 
-// ==========================================
-// 1. IMPORTACIONES PRINCIPALES
-// ==========================================
-import React, { useState, createContext, useContext } from 'react';
-import { Text, StyleSheet, Platform, View, TouchableOpacity } from 'react-native';
+import React, { useState, useContext } from 'react';
+import { Text, View, TouchableOpacity, Alert } from 'react-native';
 
 // Navegación
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-// 👉 CRÍTICO: Importamos BottomTabBar para poder envolver la barra nativa
-import { createBottomTabNavigator, BottomTabBar } from '@react-navigation/bottom-tabs'; 
+import { createDrawerNavigator, DrawerContentScrollView, DrawerItemList } from '@react-navigation/drawer';
+
+// Íconos Vectoriales de Expo
+import { Ionicons } from '@expo/vector-icons';
 
 // Utilidades
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AuthContext } from '../context/AuthContext';
 
-// Importación de Vistas (Pantallas)
+// Importación de Vistas
 import { LoginView } from '../screens/Auth/views/LoginView';
-import { MyScheduleView } from '../screens/Eventos/views/MyScheduleView';
+import { DashboardView } from '../screens/Dashboard/views/DashboardView'; 
 import { NewEventView } from '../screens/Eventos/views/NewEventView';
 import { MembersView } from '../screens/Integrantes/views/MembersView';
 import { ProfileView } from '../screens/Perfil/views/ProfileView';
+import { CoroView } from '../screens/Perfil/views/CoroView';
 import { RepertoryView } from '../screens/Repertorio/views/RepertoryView';
 import { NewSongView } from '../screens/Repertorio/views/NewSongView';
 import { SongDetailView } from '../screens/Repertorio/views/SongDetailView';
+import { FullCalendarView } from '../screens/Eventos/views/FullCalendarView';
+import { TunerView } from '../screens/Afinador/views/TunerView'; 
+import { PlansView } from '../screens/Perfil/views/PlansView'; 
+import { SettingsView } from '../screens/Perfil/views/SettingsView'; // 👇 NUEVA IMPORTACIÓN
 
-// ==========================================
-// 2. CONTEXTO DE AUTENTICACIÓN GLOBAL
-// ==========================================
-// Esto permite que cualquier pantalla sepa si hay un usuario logueado o pueda cerrar sesión
-const AuthContext = createContext<any>(null);
-export const useAuth = () => useContext(AuthContext);
-
-// ==========================================
-// 3. INICIALIZACIÓN DE NAVEGADORES
-// ==========================================
 const Stack = createNativeStackNavigator();
-const Tab = createBottomTabNavigator();
+const Drawer = createDrawerNavigator();
 
-// ==========================================
-// 4. MENÚ DE PESTAÑAS (BARRA INFERIOR + BOTÓN FLOTANTE)
-// ==========================================
-function MainTabs({ route }: any) {
-  const insets = useSafeAreaInsets();
-  const { role } = route.params || { role: 'director' };
+function CustomDrawerContent(props: any) {
+  const { handleLogout } = useContext(AuthContext);
+
+  // Variables de estado del plan (Mock para integrar con Firebase luego)
+  const diasRestantes = 14;
+  const planActual = "Free Trial";
+
+  const confirmLogout = () => {
+    Alert.alert('Cerrar Sesión', '¿Seguro que deseas salir?', [
+      { text: 'Cancelar', style: 'cancel' }, 
+      { text: 'Salir', style: 'destructive', onPress: () => handleLogout() }
+    ]);
+  };
 
   return (
-    <Tab.Navigator 
-      initialRouteName="Calendario" 
-      
-      // 👇 CUSTOM TAB BAR: Envuelve la barra nativa y el botón para sincronizarlos en la misma capa 👇
-      tabBar={(props) => {
-        // Extrae el nombre exacto de la pestaña activa en tiempo real ('Calendario' o 'Repertorio')
-        const currentTab = props.state.routeNames[props.state.index];
+    <View style={{ flex: 1 }}>
+      <DrawerContentScrollView {...props} contentContainerStyle={{ flexGrow: 1 }}>
+        
+        {/* 👇 CABECERA CON BOTÓN CERRAR Y CONTADOR DE PLAN 👇 */}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 16, paddingRight: 20, paddingTop: 10, paddingBottom: 20 }}>
+          <TouchableOpacity onPress={() => props.navigation.closeDrawer()} style={{ padding: 8 }}>
+            <Ionicons name="close" size={26} color="#64748b" />
+          </TouchableOpacity>
 
-        return (
-          // Este View "transparente" es el contenedor maestro que envuelve la barra y el botón
-          <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'transparent' }}>
-            
-            {/* 1. Renderiza la barra inferior nativa original */}
-            <BottomTabBar {...props} />
+          <TouchableOpacity 
+            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 }}
+            onPress={() => props.navigation.navigate('Plans')}
+          >
+            <Ionicons name="time-outline" size={16} color="#2563eb" style={{ marginRight: 6 }} />
+            <Text style={{ fontSize: 12, fontWeight: '800', color: '#1d4ed8' }}>
+              {diasRestantes} días • {planActual}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        
+        <View style={{ flex: 1 }}>
+          <DrawerItemList {...props} />
+        </View>
+      </DrawerContentScrollView>
 
-            {/* 2. Renderiza el botón (+) superpuesto a la barra */}
-            {role === 'director' && (
-              <TouchableOpacity 
-                style={[styles.globalFabContainer, { bottom: insets.bottom +60 }]} 
-                activeOpacity={0.9} 
-                onPress={() => {
-                  // Lógica dinámica: Decide qué pantalla abrir basándose en la pestaña actual
-                  if (currentTab === 'Calendario') {
-                    props.navigation.navigate('NewEvent');
-                  } else {
-                    props.navigation.navigate('NewSong');
-                  }
-                }}
-              >
-                <View style={styles.globalFab}><Text style={styles.globalFabText}>+</Text></View>
-              </TouchableOpacity>
-            )}
-          </View>
-        );
-      }}
-      
-      // 👉 ESTILOS GENERALES DE LA BARRA INFERIOR
-      screenOptions={{ 
-        headerShown: false, 
-        tabBarStyle: {
-          borderTopWidth: 1,
-          borderTopColor: '#e2e8f0',
-          backgroundColor: '#ffffff',
-          height: 65 + insets.bottom,
-          paddingBottom: Platform.OS === 'android' ? insets.bottom + 5 : insets.bottom,
-          elevation: 0, // CRÍTICO: Debe ser 0 para que no tape al botón en Android
-          shadowOpacity: 0
-        }, 
-        tabBarShowLabel: true, 
-        tabBarActiveTintColor: '#2563eb', 
-        tabBarInactiveTintColor: '#94a3b8',
-        tabBarItemStyle: {
-          justifyContent: 'center',
-          paddingTop: 8,
-          paddingBottom: 8,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-          marginTop: 4
-        }
-      }}
-    >
-      <Tab.Screen name="Repertorio" component={RepertoryView} options={{ tabBarIcon: () => <Text style={{fontSize: 20}}>📖</Text> }} />
-      <Tab.Screen name="Calendario" component={MyScheduleView} options={{ tabBarIcon: () => <Text style={{fontSize: 20}}>📅</Text> }} />
-    </Tab.Navigator>
+      {/* 👇 ZONA INFERIOR DEL MENÚ 👇 */}
+      <View style={{ padding: 20, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginBottom: 20 }}>
+        
+        {/* BOTÓN CONFIGURACIÓN */}
+        <TouchableOpacity 
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, marginBottom: 4 }} 
+          onPress={() => props.navigation.navigate('Settings')}
+        >
+          <Ionicons name="settings-outline" size={24} color="#475569" />
+          <Text style={{ fontSize: 16, fontWeight: '700', color: '#475569' }}>Configuración</Text>
+        </TouchableOpacity>
+
+        {/* BOTÓN PLANES PREMIUM */}
+        <TouchableOpacity 
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, backgroundColor: '#fef3c7', borderRadius: 12, marginBottom: 12 }} 
+          onPress={() => props.navigation.navigate('Plans')}
+        >
+          <Ionicons name="star" size={20} color="#d97706" />
+          <Text style={{ fontSize: 16, fontWeight: '800', color: '#b45309' }}>Planes Premium</Text>
+        </TouchableOpacity>
+
+        {/* BOTÓN CERRAR SESIÓN */}
+        <TouchableOpacity 
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 10 }} 
+          onPress={confirmLogout}
+        >
+          <Ionicons name="log-out-outline" size={24} color="#334155" />
+          <Text style={{ fontSize: 16, fontWeight: '700', color: '#334155' }}>Cerrar Sesión</Text>
+        </TouchableOpacity>
+
+      </View>
+    </View>
   );
 }
 
-// ==========================================
-// 5. ENRUTADOR PRINCIPAL (EL CEREBRO DE LA APP)
-// ==========================================
+function MainDrawer({ route }: any) {
+  const { role } = route.params || { role: 'director' };
+  
+  return (
+    <Drawer.Navigator 
+      drawerContent={(props) => <CustomDrawerContent {...props} />}
+      initialRouteName="Dashboard"
+      screenOptions={{
+        drawerPosition: 'right',
+        headerShown: false,
+        drawerActiveBackgroundColor: '#eff6ff',
+        drawerActiveTintColor: '#2563eb',
+        drawerInactiveTintColor: '#475569',
+        drawerStyle: { backgroundColor: '#ffffff', width: 280 },
+        drawerLabelStyle: { fontSize: 16, fontWeight: '600', marginLeft: -10 },
+      }}
+    >
+      <Drawer.Screen 
+        name="Dashboard" 
+        component={DashboardView} 
+        options={{ 
+          drawerLabel: 'Próximos eventos', 
+          drawerIcon: ({ color }) => <Ionicons name="home-outline" size={22} color={color} /> 
+        }} 
+      />
+      <Drawer.Screen 
+        name="Repertorio" 
+        component={RepertoryView} 
+        options={{ 
+          drawerLabel: 'Repertorio', 
+          drawerIcon: ({ color }) => <Ionicons name="book-outline" size={22} color={color} /> 
+        }} 
+      />
+      <Drawer.Screen 
+        name="Calendario" 
+        component={FullCalendarView} 
+        options={{ 
+          drawerLabel: 'Calendario', 
+          drawerIcon: ({ color }) => <Ionicons name="calendar-outline" size={22} color={color} /> 
+        }} 
+      />
+      <Drawer.Screen 
+        name="Members" 
+        component={MembersView} 
+        options={{ 
+          drawerLabel: 'Integrantes', 
+          drawerIcon: ({ color }) => <Ionicons name="people-outline" size={22} color={color} /> 
+        }} 
+      />
+      <Drawer.Screen 
+        name="Tuner" 
+        component={TunerView} 
+        options={{ 
+          drawerLabel: 'Afinador', 
+          drawerIcon: ({ color }) => <Ionicons name="options-outline" size={22} color={color} /> 
+        }} 
+      />
+      <Drawer.Screen 
+        name="Profile" 
+        component={ProfileView} 
+        options={{ 
+          drawerLabel: 'Gestión de perfil', 
+          drawerIcon: ({ color }) => <Ionicons name="person-outline" size={22} color={color} /> 
+        }} 
+      />
+      <Drawer.Screen 
+        name="CoroConfig" 
+        component={CoroView}
+        options={{ 
+          drawerLabel: 'Gestión de coros', 
+          drawerIcon: ({ color }) => <Ionicons name="business-outline" size={22} color={color} /> 
+        }} 
+      />
+    </Drawer.Navigator>
+  );
+}
+
 export const AppRouter = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userRole, setUserRole] = useState('');
 
-  // 👉 Función para iniciar sesión y guardar el rol
   const handleLogin = (name: string, role: string) => {
-    setUserRole(role); 
+    setUserRole(role);
     setIsAuthenticated(true);
   };
 
-  // 👉 Función para cerrar sesión, limpia el almacenamiento y devuelve al Login
   const handleLogout = async () => {
     await AsyncStorage.removeItem('@integrante_session');
-    setIsAuthenticated(false); 
+    setIsAuthenticated(false);
     setUserRole('');
   };
 
   return (
     <AuthContext.Provider value={{ handleLogout }}>
       <NavigationContainer>
-        {/* Stack Principal: Gestiona qué se muestra en toda la pantalla */}
         <Stack.Navigator screenOptions={{ headerShown: false }}>
-          
-          {/* Si NO está autenticado, atrapa al usuario en el Login */}
           {!isAuthenticated ? (
             <Stack.Screen name="Login">
               {() => <LoginView onLoginSuccess={handleLogin} />}
             </Stack.Screen>
           ) : (
-            
-            /* Si SÍ está autenticado, le da acceso a todas las rutas */
-            <>
-              {/* Ruta Principal: Carga la barra de pestañas que hicimos arriba */}
-              <Stack.Screen name="MainTabs" component={MainTabs} initialParams={{ role: userRole }} />
-              
-              {/* Rutas Secundarias: Pantallas completas que se abren por encima de las pestañas */}
+            <Stack.Group>
+              <Stack.Screen name="MainDrawer" component={MainDrawer} initialParams={{ role: userRole }} />
               <Stack.Screen name="NewEvent" component={NewEventView} />
-              <Stack.Screen name="Members" component={MembersView} />
-              <Stack.Screen name="Profile" component={ProfileView} />
               <Stack.Screen name="NewSong" component={NewSongView} />
               <Stack.Screen name="SongDetail" component={SongDetailView} />
-            </>
+              <Stack.Screen name="Plans" component={PlansView} /> 
+              {/* 👇 NUEVA PANTALLA DE CONFIGURACIÓN 👇 */}
+              <Stack.Screen name="Settings" component={SettingsView} />
+            </Stack.Group>
           )}
-
         </Stack.Navigator>
       </NavigationContainer>
     </AuthContext.Provider>
   );
 };
-
-// ==========================================
-// 6. ESTILOS LOCALES (Solo para el botón flotante en este caso)
-// ==========================================
-const styles = StyleSheet.create({
-  
-  // 👉 Posicionamiento del Botón (+) Global
-  globalFabContainer: { 
-    position: 'absolute', 
-    right: 24, 
-    zIndex: 9999, // Fuerza al contenedor a estar en la capa más alta
-    elevation: 9999 // Fuerza a Android a renderizarlo arriba de la barra
-  },
-  
-  // 👉 Diseño visual del Botón (+) Circular
-  globalFab: { 
-    width: 60, 
-    height: 60, 
-    borderRadius: 30, 
-    backgroundColor: '#2563eb', 
-    justifyContent: 'center', 
-    alignItems: 'center', 
-    shadowColor: '#2563eb', 
-    shadowOffset: { width: 0, height: 6 }, 
-    shadowOpacity: 0.4, 
-    shadowRadius: 8, 
-    elevation: 8, 
-    borderWidth: 2, 
-    borderColor: '#ffffff' 
-  },
-  
-  // 👉 Texto (+) del botón
-  globalFabText: { 
-    color: '#ffffff', 
-    fontSize: 32, 
-    fontWeight: '300', 
-    marginTop: -2 
-  },
-});

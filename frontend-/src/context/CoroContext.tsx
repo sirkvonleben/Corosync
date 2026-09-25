@@ -9,12 +9,10 @@ import { User, CoroEvent, Song, Coro } from '../models/types';
 
 interface CoroState { users: User[]; events: CoroEvent[]; songs: Song[]; coros: Coro[]; }
 
-type CoroAction =
-  | { type: 'LOAD_STATE'; payload: CoroState }
-  | { type: 'SET_EVENTS'; payload: CoroEvent[] } 
-  | { type: 'SET_USERS'; payload: User[] }
-  | { type: 'SET_COROS'; payload: Coro[] }
-  | { type: 'SET_SONGS'; payload: Song[] }; // <-- NUEVO
+type CoroAction = {
+  type: 'LOAD_STATE' | 'SET_EVENTS' | 'SET_USERS' | 'SET_COROS' | 'SET_SONGS' | 'DELETE_EVENT';
+  payload: any; // Usar 'any' aquí flexibiliza el payload para aceptar tanto arrays como strings (IDs)
+};
 
 const initialState: CoroState = { users: [], events: [], songs: [], coros: [] };
 

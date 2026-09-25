@@ -46,8 +46,15 @@ export interface CoroEvent {
   notas_descripcion?: string;
   convocados: string[]; 
   setlist: string[]; 
+  syncScrollEnabled?: boolean; // <-- NUEVO: Para saber si el scroll está vinculado
+  currentScrollPosition?: number; // <-- NUEVO: Posición 'Y' dictada por el director
   directorId?: string;
-  asistencia?: Record<string, EstadoAsistencia>; 
+  asistencia?: Record<string, EstadoAsistencia>;
+  notificarAutoridad?: boolean;
+  destinatariosNotificacion?: string[];
+  notificacionEnviada?: boolean; // Para que el backend sepa si ya lo envió
+  createdAt?: string; // Marca de tiempo para calcular los 2 minutos
+  googleCalendarEventId?: string; // Para futuras ediciones/eliminaciones
 }
 
 export interface Song {

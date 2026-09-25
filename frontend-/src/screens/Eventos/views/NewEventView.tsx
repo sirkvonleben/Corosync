@@ -1,16 +1,21 @@
 // frontend-snc/src/screens/Eventos/views/NewEventView.tsx
 
 import React, { useState, useMemo } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Platform, StatusBar, KeyboardAvoidingView, Modal } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Platform, Modal, KeyboardAvoidingView, Switch } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigation, useRoute } from '@react-navigation/native'; 
 import DateTimePicker from '@react-native-community/datetimepicker'; 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TipoEvento } from '../../../models/types';
+
+// Íconos Vectoriales de Expo
+import { Ionicons } from '@expo/vector-icons';
+
+import { TipoEvento, Coro } from '../../../models/types';
 import { useCoroContext } from '../../../context/CoroContext'; 
 import { CustomButton } from '../../../components/CustomButton';
+import { EmailManagerModal } from '../../../components/EmailManagerModal'; 
 
 const eventSchema = z.object({
   titulo: z.string().min(4, 'El título debe tener al menos 4 caracteres'),
@@ -21,24 +26,24 @@ const eventSchema = z.object({
   tipo: z.enum(['Misa', 'Ensayo', 'Retiro']),
   tiempo_liturgico: z.string().optional(),
   convocados: z.array(z.string()).optional(),
-  setlist: z.array(z.string()).optional()     
+  setlist: z.array(z.string()).optional(),
+  notificar_autoridad: z.boolean().optional() 
 });
 
 type EventFormData = z.infer<typeof eventSchema>;
 
 export const NewEventView = () => {
-  const { addEvent, updateEvent, state, role } = useCoroContext();
+  const { addEvent, updateEvent, updateCoro, state, role } = useCoroContext();
   const allCoros = state.coros || [];
   const allUsers = state.users || [];
   const allSongs = state.songs || []; 
   
   const navigation = useNavigation(); 
   const route = useRoute<any>(); 
+  const insets = useSafeAreaInsets();
 
   const { eventoToEdit } = route.params || {};
   const isEditing = !!eventoToEdit;
-
-  // 👇 EL INTEGRANTE NUNCA PODRÁ EDITAR EVENTOS 👇
   const [isReadOnly, setIsReadOnly] = useState(isEditing || role === 'integrante');
 
   let initialDate = new Date();
@@ -49,37 +54,61 @@ export const NewEventView = () => {
 
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  
   const [showTiempoModal, setShowTiempoModal] = useState(false);
   const [showCoroModal, setShowCoroModal] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
   const [showSongsModal, setShowSongsModal] = useState(false);
   
+  const [showEmailManager, setShowEmailManager] = useState(false);
+  
   const [dateObj, setDateObj] = useState(initialDate);
+
+  const [tempMembers, setTempMembers] = useState<string[]>([]);
+  const [tempSongs, setTempSongs] = useState<string[]>([]);
+  const [tempCoro, setTempCoro] = useState<string>('');
+  const [tempTiempo, setTempTiempo] = useState<string>('');
 
   const defaultValues: EventFormData = isEditing ? {
     titulo: eventoToEdit.titulo, fecha: eventoToEdit.fecha ? eventoToEdit.fecha.split('-').reverse().join('/') : '',
     hora: eventoToEdit.hora, coro: eventoToEdit.coro || '', descripcion: eventoToEdit.descripcion || '', 
     tipo: eventoToEdit.tipo || 'Misa', tiempo_liturgico: eventoToEdit.tiempo_liturgico || '',
-    convocados: eventoToEdit.convocados || [], setlist: eventoToEdit.setlist || []
+    convocados: eventoToEdit.convocados || [], setlist: eventoToEdit.setlist || [],
+    notificar_autoridad: false
   } : {
-    titulo: '', fecha: '', hora: '', coro: '', descripcion: '', tipo: 'Misa', tiempo_liturgico: 'ordinario', convocados: [], setlist: []
+    titulo: '', fecha: '', hora: '', coro: '', descripcion: '', tipo: 'Misa', tiempo_liturgico: 'ordinario', convocados: [], setlist: [],
+    notificar_autoridad: false
   };
 
-  const { control, handleSubmit, reset, watch, formState: { errors, isValid, isDirty } } = useForm<EventFormData>({
+  const { control, handleSubmit, reset, watch, setValue, formState: { errors, isValid, isDirty } } = useForm<EventFormData>({
     resolver: zodResolver(eventSchema), mode: 'onChange', defaultValues
   });
 
   const tipoEventoSeleccionado = watch('tipo');
-  const coroSeleccionado = watch('coro');
+  const coroNombreSeleccionado = watch('coro');
   const convocadosWatch = watch('convocados') || [];
   const setlistWatch = watch('setlist') || [];
+  const isSwitchOn = watch('notificar_autoridad');
+
+  const coroObjSeleccionado = useMemo(() => {
+    return allCoros.find(c => c.nombre === coroNombreSeleccionado) || null;
+  }, [allCoros, coroNombreSeleccionado]);
+
+  const correosDelCoro = (coroObjSeleccionado as any)?.correosNotificacion || [];
+  const tieneCorreosConfigurados = correosDelCoro.length > 0;
+
+  React.useEffect(() => {
+    if (!tieneCorreosConfigurados && isSwitchOn) {
+      setValue('notificar_autoridad', false);
+    }
+  }, [tieneCorreosConfigurados, coroNombreSeleccionado]);
+
 
   const availableMembers = useMemo(() => {
-    if (!coroSeleccionado) return allUsers;
-    return allUsers.filter(u => u.coro === coroSeleccionado);
-  }, [allUsers, coroSeleccionado]);
+    if (!coroNombreSeleccionado) return allUsers;
+    return allUsers.filter(u => u.coro === coroNombreSeleccionado);
+  }, [allUsers, coroNombreSeleccionado]);
 
-  // 👇 LÓGICA ANTI-FANTASMAS 👇
   const validConvocados = useMemo(() => {
     return convocadosWatch.filter(id => availableMembers.some(u => u.id === id));
   }, [convocadosWatch, availableMembers]);
@@ -113,13 +142,15 @@ export const NewEventView = () => {
     try {
       const [dia, mes, anio] = data.fecha.split('/');
       const fechaDB = `${anio}-${mes}-${dia}`;
-      
-      // Enviamos solo los integrantes limpios a Firebase
       const convocadosLimpios = (data.convocados || []).filter(id => availableMembers.some(u => u.id === id));
 
       const eventoPayload: any = {
         titulo: data.titulo, fecha: fechaDB, hora: data.hora, coro: data.coro, descripcion: data.descripcion || '', tipo: data.tipo,
-        convocados: convocadosLimpios, setlist: data.setlist || [],    
+        convocados: convocadosLimpios, setlist: data.setlist || [],
+        notificarAutoridad: data.notificar_autoridad, 
+        destinatariosNotificacion: data.notificar_autoridad ? correosDelCoro : [],
+        notificacionEnviada: false,
+        createdAt: new Date().toISOString()
       };
 
       if (data.tiempo_liturgico) eventoPayload.tiempo_liturgico = data.tiempo_liturgico;
@@ -135,14 +166,30 @@ export const NewEventView = () => {
   const getAvatarInitials = (nombre: string, apellido: string) => {
     return `${nombre?.charAt(0) || ''}${apellido ? apellido.charAt(0) : ''}`.toUpperCase();
   };
-const insets = useSafeAreaInsets();
+
+  const handleSaveEmailsInSitu = async (updatedEmails: string[]) => {
+    if (!coroObjSeleccionado) return;
+    try {
+      await updateCoro(coroObjSeleccionado.id, {
+        ...coroObjSeleccionado,
+        correosNotificacion: updatedEmails,
+      } as any);
+      setShowEmailManager(false);
+      if(updatedEmails.length > 0) setValue('notificar_autoridad', true, { shouldDirty: true });
+    } catch (error) {
+      Alert.alert('Error', 'No se pudieron actualizar los correos.');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}><Text style={styles.backBtnIcon}>←</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+              <Ionicons name="arrow-back" size={20} color="#475569" />
+            </TouchableOpacity>
             <View>
               <Text style={styles.headerTitle}>{isEditing ? (isReadOnly ? 'Detalles del Evento' : 'Editar Evento') : 'Nuevo Evento'}</Text>
               <Text style={styles.headerSubtitle}>Planificación de Calendario</Text>
@@ -169,7 +216,7 @@ const insets = useSafeAreaInsets();
                     <>
                       <TouchableOpacity style={[styles.inputWithIcon, errors.fecha && styles.inputError]} onPress={() => setShowDatePicker(true)}>
                         <Text style={[styles.inputBorderLess, !value && { color: '#94a3b8' }]}>{value || 'dd/mm/aaaa'}</Text>
-                        <Text style={styles.iconInside}>📅</Text>
+                        <Ionicons name="calendar-outline" size={18} color="#94a3b8" />
                       </TouchableOpacity>
                       {showDatePicker && (<DateTimePicker value={dateObj} mode="date" display="default" onChange={(event, selectedDate) => { setShowDatePicker(false); if (selectedDate) { setDateObj(selectedDate); onChange(formatSelectedDate(selectedDate)); } }} />)}
                     </>
@@ -180,7 +227,7 @@ const insets = useSafeAreaInsets();
                     <>
                       <TouchableOpacity style={[styles.inputWithIcon, errors.hora && styles.inputError]} onPress={() => setShowTimePicker(true)}>
                         <Text style={[styles.inputBorderLess, !value && { color: '#94a3b8' }]}>{value || '--:--'}</Text>
-                        <Text style={styles.iconInside}>🕒</Text>
+                        <Ionicons name="time-outline" size={18} color="#94a3b8" />
                       </TouchableOpacity>
                       {showTimePicker && (<DateTimePicker value={dateObj} mode="time" display="default" onChange={(event, selectedDate) => { setShowTimePicker(false); if (selectedDate) { setDateObj(selectedDate); onChange(formatSelectedTime(selectedDate)); } }} />)}
                     </>
@@ -192,35 +239,99 @@ const insets = useSafeAreaInsets();
                 <Text style={styles.label}>CORO ASIGNADO</Text>
                 <Controller control={control} name="coro" render={({ field: { onChange, value } }) => (
                   <>
-                    <TouchableOpacity style={[styles.dropdownButton, errors.coro && styles.inputError]} onPress={() => setShowCoroModal(true)}>
+                    <TouchableOpacity style={[styles.dropdownButton, errors.coro && styles.inputError]} onPress={() => { setTempCoro(value || ''); setShowCoroModal(true); }}>
                       <View style={{flexDirection: 'row', alignItems: 'center', flex: 1}}>
-                        <Text style={[styles.iconInside, {marginRight: 10}]}>🏛️</Text>
+                        <Ionicons name="people-outline" size={18} color="#94a3b8" style={{marginRight: 10}} />
                         <Text style={[styles.inputBorderLess, !value && { color: '#94a3b8', paddingVertical: 0 }]}>{value || 'Seleccionar coro...'}</Text>
                       </View>
-                      <Text style={styles.iconInside}>⌄</Text>
+                      <Ionicons name="chevron-down" size={18} color="#94a3b8" />
                     </TouchableOpacity>
 
                     <Modal visible={showCoroModal} transparent animationType="fade">
-                      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowCoroModal(false)}>
-                        <View style={styles.dropdownMenu}>
-                          {allCoros.length === 0 ? (
-                            <Text style={{padding: 20, textAlign: 'center', color: '#94a3b8'}}>No hay coros creados.</Text>
-                          ) : (
-                            allCoros.map((coro, index) => (
-                              <TouchableOpacity key={coro.id} style={[styles.dropdownItem, value === coro.nombre && styles.dropdownItemSelected, index === allCoros.length - 1 && {borderBottomWidth: 0}]} onPress={() => { onChange(coro.nombre); setShowCoroModal(false); }}>
-                                <Text style={[styles.dropdownItemText, value === coro.nombre && { color: '#2563eb', fontWeight: 'bold' }]}>{coro.nombre}</Text>
-                              </TouchableOpacity>
-                            ))
-                          )}
+                      <View style={styles.modalOverlay}>
+                        <View style={[styles.dropdownMenu, {maxHeight: '70%', paddingBottom: 0}]}>
+                          <View style={{padding: 16, borderBottomWidth: 1, borderColor: '#f1f5f9'}}>
+                            <Text style={{fontWeight: 'bold', color: '#1e293b'}}>Seleccionar Coro</Text>
+                          </View>
+                          <ScrollView showsVerticalScrollIndicator={false}>
+                            {allCoros.length === 0 ? (
+                              <Text style={{padding: 20, textAlign: 'center', color: '#94a3b8'}}>No hay coros creados.</Text>
+                            ) : (
+                              allCoros.map((coro, index) => {
+                                const isSelected = tempCoro === coro.nombre;
+                                return (
+                                  <TouchableOpacity key={coro.id} style={[styles.dropdownItem, {flexDirection: 'row', justifyContent: 'space-between'}]} onPress={() => setTempCoro(coro.nombre)}>
+                                    <Text style={[styles.dropdownItemText, isSelected && { color: '#2563eb', fontWeight: 'bold' }]}>{coro.nombre}</Text>
+                                    {isSelected && <Ionicons name="checkmark" size={18} color="#2563eb" />}
+                                  </TouchableOpacity>
+                                );
+                              })
+                            )}
+                          </ScrollView>
+                          <View style={styles.modalFooter}>
+                            <CustomButton title="Cancelar" variant="secondary" onPress={() => setShowCoroModal(false)} style={{flex: 1}} />
+                            <CustomButton title="Guardar" variant="primary" onPress={() => { onChange(tempCoro); setShowCoroModal(false); }} style={{flex: 1}} />
+                          </View>
                         </View>
-                      </TouchableOpacity>
+                      </View>
                     </Modal>
                   </>
                 )} />
                 {errors.coro && <Text style={styles.errorText}>{errors.coro.message}</Text>}
               </View>
 
-              <View style={styles.inputGroup}>
+              {/* 👇 SWITCH DINÁMICO DE NOTIFICACIONES 👇 */}
+              {coroNombreSeleccionado && coroObjSeleccionado && (
+                <View style={styles.switchContainer}>
+                  <View style={styles.switchTextCol}>
+                    <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 2}}>
+                      <Ionicons name="notifications" size={14} color="#1e293b" style={{marginRight: 6}} />
+                      <Text style={styles.switchTitle}>
+                        Notificar a la parroquia
+                      </Text>
+                    </View>
+                    <Text style={styles.switchSubtitle}>
+                      {tieneCorreosConfigurados 
+                        ? `${correosDelCoro.length} destinatario(s) configurado(s)` 
+                        : 'Este coro no tiene correos asignados.'
+                      }
+                    </Text>
+                  </View>
+                  
+                  <View style={styles.switchActionCol}>
+                    <Controller control={control} name="notificar_autoridad" render={({ field: { onChange, value } }) => (
+                      <View style={{position: 'relative'}}>
+                        <Switch
+                          trackColor={{ false: '#e2e8f0', true: '#bfdbfe' }}
+                          thumbColor={value ? '#2563eb' : '#f4f3f4'}
+                          ios_backgroundColor="#e2e8f0"
+                          onValueChange={onChange}
+                          value={value}
+                          disabled={!tieneCorreosConfigurados} 
+                        />
+                        {!tieneCorreosConfigurados && (
+                          <TouchableOpacity 
+                            style={styles.switchInterceptorBlock} 
+                            activeOpacity={1}
+                            onPress={() => {
+                              Alert.alert(
+                                'Faltan destinatarios',
+                                'Este coro no tiene correos asignados. Para encender esta opción, primero debes agregar al menos un correo.',
+                                [
+                                  { text: 'Cancelar', style: 'cancel' },
+                                  { text: 'Añadir correo ahora', onPress: () => setShowEmailManager(true) }
+                                ]
+                              );
+                            }}
+                          />
+                        )}
+                      </View>
+                    )} />
+                  </View>
+                </View>
+              )}
+
+              <View style={[styles.inputGroup, { marginTop: 16 }]}>
                 <Text style={styles.label}>DESCRIPCIÓN Y NOTAS</Text>
                 <Controller control={control} name="descripcion" render={({ field: { onChange, value } }) => (
                   <TextInput style={styles.textArea} placeholder="Ej. Traer guitarras afinadas..." placeholderTextColor="#94a3b8" value={value} onChangeText={onChange} multiline={true} numberOfLines={4} />
@@ -229,17 +340,18 @@ const insets = useSafeAreaInsets();
             </View>
 
             <View style={styles.card}>
-              <View style={styles.cardHeaderTitle}><Text style={{fontSize: 16, marginRight: 6}}>👥</Text><Text style={styles.cardHeaderTitleText}>Asignaciones</Text></View>
+              <View style={styles.cardHeaderTitle}>
+                <Ionicons name="person-outline" size={18} color="#1e293b" style={{marginRight: 6}} />
+                <Text style={styles.cardHeaderTitleText}>Asignaciones</Text>
+              </View>
 
               <View style={styles.inputGroup}>
                 <View style={{flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8}}>
                   <Text style={styles.label}>INTEGRANTES CONVOCADOS</Text>
-                  {/* Usa el Array Limpio de validConvocados */}
                   {validConvocados.length > 0 && <Text style={{fontSize: 11, color: '#2563eb', fontWeight: 'bold'}}>{validConvocados.length} seleccionados</Text>}
                 </View>
                 
                 <Controller control={control} name="convocados" render={({ field: { onChange, value } }) => {
-                  const selecciones = value || [];
                   return (
                     <>
                       <View style={{flexDirection: 'row', alignItems: 'center'}}>
@@ -253,37 +365,49 @@ const insets = useSafeAreaInsets();
                             </View>
                           );
                         })}
-                        <TouchableOpacity style={[styles.overlapAddBtn, {left: validConvocados.length > 0 ? (Math.min(validConvocados.length, 5) * -10) : 0}]} onPress={() => setShowMembersModal(true)}>
-                          <Text style={{color: '#94a3b8', fontSize: 16}}>+</Text>
+                        <TouchableOpacity 
+                          style={[styles.overlapAddBtn, {left: validConvocados.length > 0 ? (Math.min(validConvocados.length, 5) * -10) : 0}]} 
+                          onPress={() => { setTempMembers(value || []); setShowMembersModal(true); }}
+                        >
+                          <Ionicons name="add" size={20} color="#94a3b8" />
                         </TouchableOpacity>
                       </View>
 
                       <Modal visible={showMembersModal} transparent animationType="fade">
-                        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowMembersModal(false)}>
-                          <View style={[styles.dropdownMenu, {maxHeight: '60%'}]}>
+                        <View style={styles.modalOverlay}>
+                          <View style={[styles.dropdownMenu, {maxHeight: '70%', paddingBottom: 0}]}>
                             <View style={{padding: 16, borderBottomWidth: 1, borderColor: '#f1f5f9'}}>
                               <Text style={{fontWeight: 'bold', color: '#1e293b'}}>Seleccionar Integrantes</Text>
-                              <Text style={{fontSize: 12, color: '#64748b'}}>Filtrado por: {coroSeleccionado || 'Todos los coros'}</Text>
+                              <Text style={{fontSize: 12, color: '#64748b'}}>Filtrado por: {coroNombreSeleccionado || 'Todos los coros'}</Text>
                             </View>
                             <ScrollView showsVerticalScrollIndicator={false}>
                               {availableMembers.length === 0 ? (
                                 <Text style={{padding: 20, textAlign: 'center', color: '#94a3b8'}}>No hay integrantes en este coro.</Text>
                               ) : (
                                 availableMembers.map((user) => {
-                                  const isSelected = selecciones.includes(user.id);
+                                  const isSelected = tempMembers.includes(user.id);
                                   return (
-                                    <TouchableOpacity key={user.id} style={[styles.dropdownItem, {flexDirection: 'row', justifyContent: 'space-between'}]} onPress={() => {
-                                        if (isSelected) onChange(selecciones.filter(id => id !== user.id)); else onChange([...selecciones, user.id]);
-                                    }}>
+                                    <TouchableOpacity 
+                                      key={user.id} 
+                                      style={[styles.dropdownItem, {flexDirection: 'row', justifyContent: 'space-between'}]} 
+                                      onPress={() => {
+                                        if (isSelected) setTempMembers(tempMembers.filter(id => id !== user.id));
+                                        else setTempMembers([...tempMembers, user.id]);
+                                      }}
+                                    >
                                       <Text style={[styles.dropdownItemText, isSelected && { color: '#2563eb', fontWeight: 'bold' }]}>{user.nombre} {user.apellido}</Text>
-                                      {isSelected && <Text style={{color: '#2563eb'}}>✓</Text>}
+                                      {isSelected && <Ionicons name="checkmark" size={18} color="#2563eb" />}
                                     </TouchableOpacity>
                                   );
                                 })
                               )}
                             </ScrollView>
+                            <View style={styles.modalFooter}>
+                              <CustomButton title="Cancelar" variant="secondary" onPress={() => setShowMembersModal(false)} style={{flex: 1}} />
+                              <CustomButton title="Guardar" variant="primary" onPress={() => { onChange(tempMembers); setShowMembersModal(false); }} style={{flex: 1}} />
+                            </View>
                           </View>
-                        </TouchableOpacity>
+                        </View>
                       </Modal>
                     </>
                   );
@@ -297,44 +421,64 @@ const insets = useSafeAreaInsets();
                 </View>
 
                 <Controller control={control} name="setlist" render={({ field: { onChange, value } }) => {
-                  const selecciones = value || [];
+                  const seleccionesFinales = value || [];
                   return (
                     <>
                       <View style={{gap: 8}}>
-                        {selecciones.map((songId) => {
+                        {seleccionesFinales.map((songId) => {
                           const song = allSongs.find(s => s.id === songId);
                           if(!song) return null;
                           return (
                             <View key={songId} style={styles.songPill}>
-                              <View style={{flexDirection: 'row', alignItems: 'center'}}><Text style={{marginRight: 8, color: '#94a3b8'}}>🎵</Text><Text style={{color: '#334155', fontWeight: '600'}}>{song.titulo}</Text></View>
-                              <TouchableOpacity onPress={() => onChange(selecciones.filter(id => id !== songId))}><Text style={{color: '#94a3b8', fontSize: 16}}>✕</Text></TouchableOpacity>
+                              <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                                <Ionicons name="musical-notes" size={16} color="#94a3b8" style={{marginRight: 8}} />
+                                <Text style={{color: '#334155', fontWeight: '600'}}>{song.titulo}</Text>
+                              </View>
+                              <TouchableOpacity onPress={() => onChange(seleccionesFinales.filter(id => id !== songId))}>
+                                <Ionicons name="close" size={18} color="#94a3b8" />
+                              </TouchableOpacity>
                             </View>
                           );
                         })}
-                        <TouchableOpacity style={styles.addSongBtn} onPress={() => setShowSongsModal(true)}><Text style={{color: '#64748b', fontWeight: '600'}}>+ Agregar Canción</Text></TouchableOpacity>
+                        <TouchableOpacity style={styles.addSongBtn} onPress={() => { setTempSongs(seleccionesFinales); setShowSongsModal(true); }}>
+                          <Text style={{color: '#64748b', fontWeight: '600'}}>+ Agregar Canción</Text>
+                        </TouchableOpacity>
                       </View>
 
                       <Modal visible={showSongsModal} transparent animationType="fade">
-                        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowSongsModal(false)}>
-                          <View style={[styles.dropdownMenu, {maxHeight: '60%'}]}>
-                            <View style={{padding: 16, borderBottomWidth: 1, borderColor: '#f1f5f9'}}><Text style={{fontWeight: 'bold', color: '#1e293b'}}>Seleccionar Repertorio</Text></View>
+                        <View style={styles.modalOverlay}>
+                          <View style={[styles.dropdownMenu, {maxHeight: '70%', paddingBottom: 0}]}>
+                            <View style={{padding: 16, borderBottomWidth: 1, borderColor: '#f1f5f9'}}>
+                              <Text style={{fontWeight: 'bold', color: '#1e293b'}}>Seleccionar Repertorio</Text>
+                            </View>
                             <ScrollView showsVerticalScrollIndicator={false}>
                               {allSongs.length === 0 ? (
                                 <Text style={{padding: 20, textAlign: 'center', color: '#94a3b8'}}>No tienes canciones. Créalas en Repertorio.</Text>
                               ) : (
                                 allSongs.map((song) => {
-                                  const isSelected = selecciones.includes(song.id);
+                                  const isSelected = tempSongs.includes(song.id);
                                   return (
-                                    <TouchableOpacity key={song.id} style={[styles.dropdownItem, {flexDirection: 'row', justifyContent: 'space-between'}]} onPress={() => { if (isSelected) onChange(selecciones.filter(id => id !== song.id)); else onChange([...selecciones, song.id]); }}>
+                                    <TouchableOpacity 
+                                      key={song.id} 
+                                      style={[styles.dropdownItem, {flexDirection: 'row', justifyContent: 'space-between'}]} 
+                                      onPress={() => { 
+                                        if (isSelected) setTempSongs(tempSongs.filter(id => id !== song.id)); 
+                                        else setTempSongs([...tempSongs, song.id]); 
+                                      }}
+                                    >
                                       <Text style={[styles.dropdownItemText, isSelected && { color: '#9333ea', fontWeight: 'bold' }]}>{song.titulo}</Text>
-                                      {isSelected && <Text style={{color: '#9333ea'}}>✓</Text>}
+                                      {isSelected && <Ionicons name="checkmark" size={18} color="#9333ea" />}
                                     </TouchableOpacity>
                                   );
                                 })
                               )}
                             </ScrollView>
+                            <View style={styles.modalFooter}>
+                              <CustomButton title="Cancelar" variant="secondary" onPress={() => setShowSongsModal(false)} style={{flex: 1}} />
+                              <CustomButton title="Guardar" variant="primary" onPress={() => { onChange(tempSongs); setShowSongsModal(false); }} style={{flex: 1}} />
+                            </View>
                           </View>
-                        </TouchableOpacity>
+                        </View>
                       </Modal>
                     </>
                   );
@@ -343,7 +487,10 @@ const insets = useSafeAreaInsets();
             </View>
 
             <View style={styles.card}>
-              <View style={styles.cardHeaderTitle}><Text style={{fontSize: 16, marginRight: 6}}>⛪</Text><Text style={styles.cardHeaderTitleText}>Contexto Litúrgico</Text></View>
+              <View style={styles.cardHeaderTitle}>
+                <Ionicons name="business-outline" size={18} color="#1e293b" style={{marginRight: 6}} />
+                <Text style={styles.cardHeaderTitleText}>Contexto Litúrgico</Text>
+              </View>
               
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>TIEMPO (TEMPORADA)</Text>
@@ -351,21 +498,34 @@ const insets = useSafeAreaInsets();
                   const selectedOption = tiemposOptions.find(t => t.value === value);
                   return (
                     <>
-                      <TouchableOpacity style={styles.dropdownButton} onPress={() => setShowTiempoModal(true)}>
+                      <TouchableOpacity style={styles.dropdownButton} onPress={() => { setTempTiempo(value || ''); setShowTiempoModal(true); }}>
                         <Text style={[styles.inputBorderLess, !value && { color: '#94a3b8', paddingVertical: 0 }]}>{selectedOption ? selectedOption.label : 'Seleccionar...'}</Text>
-                        <Text style={styles.iconInside}>⌄</Text>
+                        <Ionicons name="chevron-down" size={18} color="#94a3b8" />
                       </TouchableOpacity>
 
                       <Modal visible={showTiempoModal} transparent animationType="fade">
-                        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowTiempoModal(false)}>
-                          <View style={styles.dropdownMenu}>
-                            {tiemposOptions.map((opt, index) => (
-                              <TouchableOpacity key={opt.value} style={[styles.dropdownItem, value === opt.value && styles.dropdownItemSelected, index === tiemposOptions.length - 1 && {borderBottomWidth: 0}]} onPress={() => { onChange(opt.value); setShowTiempoModal(false); }}>
-                                <Text style={[styles.dropdownItemText, value === opt.value && { color: '#2563eb', fontWeight: 'bold' }]}>{opt.label}</Text>
-                              </TouchableOpacity>
-                            ))}
+                        <View style={styles.modalOverlay}>
+                          <View style={[styles.dropdownMenu, {maxHeight: '70%', paddingBottom: 0}]}>
+                            <View style={{padding: 16, borderBottomWidth: 1, borderColor: '#f1f5f9'}}>
+                              <Text style={{fontWeight: 'bold', color: '#1e293b'}}>Tiempo Litúrgico</Text>
+                            </View>
+                            <ScrollView showsVerticalScrollIndicator={false}>
+                              {tiemposOptions.map((opt) => {
+                                const isSelected = tempTiempo === opt.value;
+                                return (
+                                  <TouchableOpacity key={opt.value} style={[styles.dropdownItem, {flexDirection: 'row', justifyContent: 'space-between'}]} onPress={() => setTempTiempo(opt.value)}>
+                                    <Text style={[styles.dropdownItemText, isSelected && { color: '#2563eb', fontWeight: 'bold' }]}>{opt.label}</Text>
+                                    {isSelected && <Ionicons name="checkmark" size={18} color="#2563eb" />}
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </ScrollView>
+                            <View style={styles.modalFooter}>
+                              <CustomButton title="Cancelar" variant="secondary" onPress={() => setShowTiempoModal(false)} style={{flex: 1}} />
+                              <CustomButton title="Guardar" variant="primary" onPress={() => { onChange(tempTiempo); setShowTiempoModal(false); }} style={{flex: 1}} />
+                            </View>
                           </View>
-                        </TouchableOpacity>
+                        </View>
                       </Modal>
                     </>
                   );
@@ -378,7 +538,6 @@ const insets = useSafeAreaInsets();
                   <View style={styles.segmentedControl}>
                     {(['Misa', 'Ensayo', 'Retiro'] as TipoEvento[]).map((opcion) => {
                       const isSelected = value === opcion;
-                      
                       return (
                         <TouchableOpacity key={opcion} onPress={() => onChange(opcion)} style={[styles.segmentBtn, isSelected && styles.segmentBtnSelected]}>
                           <Text style={[styles.segmentBtnText, isSelected && { color: getSemanticColor(opcion) }]}>{opcion}</Text>
@@ -394,20 +553,29 @@ const insets = useSafeAreaInsets();
         </ScrollView>
                 
         <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-          
           {isReadOnly ? (
             role === 'director' ? (
-              <CustomButton title="✏️ Editar Evento" variant="primary" onPress={() => setIsReadOnly(false)} style={{ flex: 1 }} />
+              <CustomButton title="Editar Evento" variant="primary" onPress={() => setIsReadOnly(false)} style={{ flex: 1 }} />
             ) : (
               <CustomButton title="Cerrar" variant="secondary" onPress={() => navigation.goBack()} style={{ flex: 1 }} />
             )
           ) : (
             <>
               <CustomButton title="Cancelar" variant="secondary" onPress={() => { reset(); navigation.goBack(); }} style={{ flex: 1 }} />
-              <CustomButton title={isEditing ? "💾 Guardar Cambios" : "📅 Agendar Evento"} variant="primary" onPress={handleSubmit(onSubmit)} disabled={!isValid || !isDirty} style={{ flex: 2 }} />
+              <CustomButton title={isEditing ? "Guardar Cambios" : "Agendar Evento"} variant="primary" onPress={handleSubmit(onSubmit)} disabled={!isValid || !isDirty} style={{ flex: 2 }} />
             </>
           )}
         </View>
+
+        {coroObjSeleccionado && (
+          <EmailManagerModal
+            visible={showEmailManager}
+            onClose={() => setShowEmailManager(false)}
+            onSave={handleSaveEmailsInSitu}
+            coroNombre={coroObjSeleccionado.nombre}
+            initialEmails={(coroObjSeleccionado as any).correosNotificacion || []}
+          />
+        )}
 
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -415,11 +583,10 @@ const insets = useSafeAreaInsets();
 };
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f8fafc', paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 },
+  safeArea: { flex: 1, backgroundColor: '#f8fafc' },
   header: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', zIndex: 10 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center' },
-  backBtnIcon: { fontSize: 20, color: '#475569', fontWeight: 'bold' },
   headerTitle: { fontSize: 24, fontWeight: '800', color: '#1e293b', letterSpacing: -0.5 },
   headerSubtitle: { fontSize: 12, fontWeight: '600', color: '#94a3b8' },
   mainScroll: { flex: 1 },
@@ -433,7 +600,6 @@ const styles = StyleSheet.create({
   input: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, color: '#1e293b', fontWeight: '600' },
   inputWithIcon: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16 },
   inputBorderLess: { flex: 1, paddingVertical: 14, fontSize: 15, color: '#1e293b', fontWeight: '600' },
-  iconInside: { fontSize: 18, color: '#94a3b8' },
   textArea: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, color: '#1e293b', fontWeight: '500', minHeight: 100, textAlignVertical: 'top' }, 
   dropdownButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center', padding: 20 },
@@ -441,15 +607,33 @@ const styles = StyleSheet.create({
   dropdownItem: { paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   dropdownItemSelected: { backgroundColor: '#eff6ff' },
   dropdownItemText: { fontSize: 15, color: '#475569', fontWeight: '500' },
+  modalFooter: { flexDirection: 'row', gap: 12, padding: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9', backgroundColor: '#ffffff' },
   inputError: { borderColor: '#ef4444', backgroundColor: '#fef2f2' },
   errorText: { color: '#ef4444', fontSize: 11, fontWeight: '600', marginTop: 4, marginLeft: 4 },
   segmentedControl: { flexDirection: 'row', backgroundColor: '#f8fafc', padding: 4, borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0' },
   segmentBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
   segmentBtnSelected: { backgroundColor: '#ffffff', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
   segmentBtnText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
-  bottomBar: { flexDirection: 'row', padding: 16, paddingBottom: Platform.OS === 'android' ? 36 : 24, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: '#e2e8f0', gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 10 },
+  bottomBar: { flexDirection: 'row', padding: 16, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: '#e2e8f0', gap: 12, shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 10 },
   overlapAvatar: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#ffffff', position: 'relative' },
   overlapAddBtn: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc', borderStyle: 'dashed', position: 'relative' },
   songPill: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12 },
-  addSongBtn: { alignItems: 'center', backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', paddingVertical: 12, borderRadius: 12 }
+  addSongBtn: { alignItems: 'center', backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed', paddingVertical: 12, borderRadius: 12 },
+  switchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    marginTop: -8 
+  },
+  switchTextCol: { flex: 1, paddingRight: 16 },
+  switchTitle: { fontSize: 14, fontWeight: '700', color: '#1e293b', marginBottom: 2 },
+  switchSubtitle: { fontSize: 12, color: '#64748b' },
+  switchActionCol: { justifyContent: 'center', alignItems: 'flex-end' },
+  switchInterceptorBlock: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10 }
 });
