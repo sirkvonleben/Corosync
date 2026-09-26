@@ -1,24 +1,41 @@
-// frontend-snc/src/screens/Perfil/views/CoroView.tsx
+/**
+ * @file CoroView.tsx
+ * @description Vista principal para la gestión de coros. Permite visualizar,
+ * crear, editar, eliminar coros y configurar sus correos de notificación.
+ */
 
+// ============================================================================
+// 1. IMPORTACIONES
+// ============================================================================
+// [A] Core / Framework
 import React, { useState, useCallback } from 'react';
 import { 
   View, Text, StyleSheet, TouchableOpacity, Platform, 
   FlatList, Modal, TextInput, KeyboardAvoidingView, Alert 
 } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+
+// [B] Librerías de terceros (Vendor)
+import { useNavigation, useFocusEffect, NavigationProp } from '@react-navigation/native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
+
+// [C] Componentes, Hooks, Utils y Estilos internos
 import { useCoroContext } from '../../../context/CoroContext';
 import { CustomButton } from '../../../components/CustomButton';
 import { Coro } from '../../../models/types';
 import { EmailManagerModal } from '../../../components/EmailManagerModal';
-
 import { LoadingModal } from '../../../components/LoadingModal';
-// 👇 IMPORTAMOS EL MODAL DE CONFIRMACIÓN 👇
 import { ConfirmModal } from '../../../components/ConfirmModal';
+
+// ============================================================================
+// 2. CONTRATOS LOCALES Y CONSTANTES
+// ============================================================================
+export interface CoroWithEmails extends Coro {
+  correosNotificacion?: string[];
+}
 
 const coroSchema = z.object({ 
   nombre: z.string().min(4, 'Mínimo 4 caracteres'), 
@@ -26,207 +43,323 @@ const coroSchema = z.object({
 });
 type CoroFormData = z.infer<typeof coroSchema>;
 
-export const CoroView = () => {
-  const navigation = useNavigation<any>();
-  const insets = useSafeAreaInsets();
-  const { state, addCoro, updateCoro, deleteCoro, reloadSession } = useCoroContext();
-  const allCoros = state.coros || [];
+const UI_CONFIG = {
+  LOADER_DELAY_MS: 500,
+} as const;
 
+const COLORS = {
+  PRIMARY: '#2563eb',
+  PRIMARY_LIGHT: '#eff6ff',
+  PRIMARY_BORDER: '#bfdbfe',
+  TEXT_MAIN: '#1e293b',
+  TEXT_MUTED: '#94a3b8',
+  TEXT_SECONDARY: '#64748b',
+  TEXT_LIGHT: '#ffffff',
+  BG_MAIN: '#f8fafc',
+  BG_SURFACE: '#ffffff',
+  BORDER_LIGHT: '#f1f5f9',
+  BORDER_DARK: '#e2e8f0',
+  ERROR_TEXT: '#ef4444',
+  ICON_CORO: '#d946ef',
+  BG_ICON_CORO: '#fdf4ff',
+  OVERLAY: 'rgba(0,0,0,0.3)',
+} as const;
+
+const MESSAGES = {
+  LOADING: 'Cargando tus coros...',
+  DELETE_TITLE: 'Eliminar Coro',
+  DELETE_PREFIX: '¿Seguro que deseas eliminar',
+  DELETE_CONFIRM: 'Sí, eliminar',
+  APP_NAME: 'CoroSync',
+  SECTION_TITLE: 'Gestión de coros',
+  EMPTY_COROS: 'No tienes coros registrados.',
+  ERROR_TITLE: 'Error',
+  ERROR_EMAILS: 'No se pudieron actualizar los correos del coro.',
+} as const;
+
+// ============================================================================
+// 3. SUBRUTINAS, CUSTOM HOOKS Y SERVICIOS LOCALES 
+// ============================================================================
+/**
+ * Hook para manejar la carga inicial simulada.
+ */
+function useCorosLoader(reloadSession?: () => Promise<void>) {
   const [isLoading, setIsLoading] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
+      let isActive = true;
       const loadData = async () => {
         setIsLoading(true);
         if (reloadSession) await reloadSession();
-        setTimeout(() => setIsLoading(false), 500);
+        setTimeout(() => {
+          if (isActive) setIsLoading(false);
+        }, UI_CONFIG.LOADER_DELAY_MS);
       };
       loadData();
-    }, [])
+      return () => { isActive = false; };
+    }, [reloadSession])
   );
 
-  const [isModalVisible, setModalVisible] = useState(false);
-  const [coroToEdit, setCoroToEdit] = useState<Coro | null>(null);
+  return isLoading;
+}
+
+/**
+ * Hook Orquestador: Centraliza la lógica de modales, RHF y Firebase CRUD.
+ */
+function useCoroManager() {
+  const { state, addCoro, updateCoro, deleteCoro } = useCoroContext();
+  const allCoros = (state?.coros || []) as CoroWithEmails[];
+
+  const [modals, setModals] = useState({
+    form: false,
+    email: false,
+    delete: false,
+  });
+
+  const [activeItems, setActiveItems] = useState({
+    toEdit: null as Coro | null,
+    toEmail: null as CoroWithEmails | null,
+    toDelete: null as Coro | null,
+  });
+
   const [isReadOnly, setIsReadOnly] = useState(false);
-  
-  const [selectedCoroForEmail, setSelectedCoroForEmail] = useState<Coro | null>(null);
-  const [isEmailModalVisible, setIsEmailModalVisible] = useState(false);
 
-  // 👇 ESTADOS PARA EL NUEVO MODAL DE ELIMINACIÓN 👇
-  const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
-  const [coroToDelete, setCoroToDelete] = useState<Coro | null>(null);
-
-  const { control, handleSubmit, reset, formState: { errors, isValid, isDirty } } = useForm<CoroFormData>({
+  const form = useForm<CoroFormData>({
     resolver: zodResolver(coroSchema), 
     defaultValues: { nombre: '', direccion: '' }
   });
 
-  const onSubmitCoro = async (data: CoroFormData) => {
-    if (coroToEdit) {
-      await updateCoro(coroToEdit.id, data);
-    } else {
-      await addCoro(data);
-    }
-    setModalVisible(false); 
-    reset();
-  };
-
-  const handleSaveEmails = async (updatedEmails: string[]) => {
-    if (!selectedCoroForEmail) return;
-    try {
-      await updateCoro(selectedCoroForEmail.id, {
-        ...selectedCoroForEmail,
-        correosNotificacion: updatedEmails,
-      } as any);
-      setIsEmailModalVisible(false);
-      setSelectedCoroForEmail(null);
-    } catch (error) {
-      Alert.alert('Error', 'No se pudieron actualizar los correos del coro.');
-    }
+  const toggleModal = (key: keyof typeof modals, value: boolean) => {
+    setModals(prev => ({ ...prev, [key]: value }));
   };
 
   const handleOpenNew = () => {
-    setCoroToEdit(null);
+    setActiveItems(prev => ({ ...prev, toEdit: null }));
     setIsReadOnly(false);
-    reset({ nombre: '', direccion: '' });
-    setModalVisible(true);
+    form.reset({ nombre: '', direccion: '' });
+    toggleModal('form', true);
   };
 
   const handleOpenDetails = (coro: Coro) => {
-    setCoroToEdit(coro);
+    setActiveItems(prev => ({ ...prev, toEdit: coro }));
     setIsReadOnly(true);
-    reset({ nombre: coro.nombre, direccion: coro.direccion || '' });
-    setModalVisible(true);
+    form.reset({ nombre: coro.nombre, direccion: coro.direccion || '' });
+    toggleModal('form', true);
   };
 
-  // 👇 FUNCIÓN PARA EJECUTAR LA ELIMINACIÓN DESDE EL MODAL 👇
+  const onSubmitCoro = async (data: CoroFormData) => {
+    if (activeItems.toEdit) {
+      await updateCoro(activeItems.toEdit.id, data);
+    } else {
+      await addCoro(data);
+    }
+    toggleModal('form', false); 
+    form.reset();
+  };
+
   const executeDelete = () => {
-    if (coroToDelete) {
-      deleteCoro(coroToDelete.id);
-      setCoroToDelete(null);
+    if (activeItems.toDelete) {
+      deleteCoro(activeItems.toDelete.id);
+      setActiveItems(prev => ({ ...prev, toDelete: null }));
+    }
+    toggleModal('delete', false);
+  };
+
+  const handleSaveEmails = async (updatedEmails: string[]) => {
+    if (!activeItems.toEmail) return;
+    try {
+      await updateCoro(activeItems.toEmail.id, {
+        ...activeItems.toEmail,
+        correosNotificacion: updatedEmails,
+      });
+      toggleModal('email', false);
+      setActiveItems(prev => ({ ...prev, toEmail: null }));
+    } catch (error) {
+      Alert.alert(MESSAGES.ERROR_TITLE, MESSAGES.ERROR_EMAILS);
     }
   };
 
+  return {
+    allCoros,
+    form,
+    modals,
+    toggleModal,
+    activeItems,
+    setActiveItems,
+    isReadOnly,
+    setIsReadOnly,
+    handleOpenNew,
+    handleOpenDetails,
+    onSubmitCoro,
+    executeDelete,
+    handleSaveEmails,
+  };
+}
+
+/**
+ * Subcomponente Puro: Tarjeta individual de un coro.
+ */
+function CoroCard({ 
+  coro, 
+  onPress, 
+  onEmailPress, 
+  onDeletePress 
+}: { 
+  coro: CoroWithEmails; 
+  onPress: () => void; 
+  onEmailPress: () => void; 
+  onDeletePress: () => void; 
+}) {
+  const emails = coro.correosNotificacion || [];
+  const tieneCorreos = emails.length > 0;
+
+  return (
+    <TouchableOpacity style={styles.coroCard} activeOpacity={0.7} onPress={onPress}>
+      <View style={styles.cardIconBox}>
+        <Ionicons name="business-outline" size={24} color={COLORS.ICON_CORO} />
+      </View>
+      <View style={styles.cardContent}>
+        <Text style={styles.cardTitle}>{coro.nombre}</Text>
+        {coro.direccion && (
+          <View style={styles.addressRow}>
+            <Ionicons name="location-outline" size={12} color={COLORS.TEXT_SECONDARY} style={styles.addressIcon} />
+            <Text style={styles.cardSubtitle}>{coro.direccion}</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.cardActionsGroup}>
+        <TouchableOpacity 
+          style={[styles.mailBtn, tieneCorreos && styles.mailBtnActive]} 
+          onPress={(e) => { e.stopPropagation(); onEmailPress(); }}
+        >
+          <Ionicons name={tieneCorreos ? "mail" : "mail-outline"} size={18} color={tieneCorreos ? COLORS.PRIMARY : COLORS.TEXT_MUTED} />
+          {tieneCorreos && (
+            <View style={styles.mailBadge}>
+              <Text style={styles.mailBadgeText}>{emails.length}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity 
+          style={styles.dotsBtn} 
+          onPress={(e) => { e.stopPropagation(); onDeletePress(); }}
+        >
+          <Ionicons name="ellipsis-vertical" size={20} color={COLORS.TEXT_MUTED} />
+        </TouchableOpacity>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+// ============================================================================
+// 4. NÚCLEO / COMPONENTE PRINCIPAL
+// ============================================================================
+export function CoroView() {
+  // A. Estado de Interfaz (Local)
+  const navigation = useNavigation<NavigationProp<any>>();
+  const insets = useSafeAreaInsets();
+  
+  // B. Orquestación / Hooks de Dominio
+  const { reloadSession } = useCoroContext();
+  const isLoading = useCorosLoader(reloadSession);
+
+  const {
+    allCoros,
+    form: { control, handleSubmit, formState: { errors, isValid, isDirty } },
+    modals,
+    toggleModal,
+    activeItems,
+    setActiveItems,
+    isReadOnly,
+    setIsReadOnly,
+    handleOpenNew,
+    handleOpenDetails,
+    onSubmitCoro,
+    executeDelete,
+    handleSaveEmails,
+  } = useCoroManager();
+
+  // D. Cláusulas de Guarda (Early Returns para Error/Loading)
+  // Utilizamos el LoadingModal para evitar re-renderizados pesados y mantener el Drawer visible
+  
+  // E. Renderizado Principal (Happy Path)
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       
-      <LoadingModal visible={isLoading} message="Cargando tus coros..." />
+      <LoadingModal visible={isLoading} message={MESSAGES.LOADING} />
 
-      {/* 👇 MODAL DE ELIMINACIÓN MODERNO 👇 */}
       <ConfirmModal 
-        visible={isDeleteModalVisible}
-        title="Eliminar Coro"
-        message={`¿Seguro que deseas eliminar "${coroToDelete?.nombre}"?`}
-        confirmText="Sí, eliminar"
-        onCancel={() => setIsDeleteModalVisible(false)}
+        visible={modals.delete}
+        title={MESSAGES.DELETE_TITLE}
+        message={`${MESSAGES.DELETE_PREFIX} "${activeItems.toDelete?.nombre}"?`}
+        confirmText={MESSAGES.DELETE_CONFIRM}
+        onCancel={() => toggleModal('delete', false)}
         onConfirm={executeDelete}
       />
 
+      {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={styles.headerLeft}>
             <View style={styles.logoContainer}>
               <View style={styles.logoIconBg}>
-                <Ionicons name="musical-notes" size={16} color="white" />
+                <Ionicons name="musical-notes" size={16} color={COLORS.TEXT_LIGHT} />
               </View>
-              <Text style={styles.appTitle}>CoroSync</Text>
+              <Text style={styles.appTitle}>{MESSAGES.APP_NAME}</Text>
             </View>
-            <Text style={styles.sectionTitle}>Gestión de coros</Text>
+            <Text style={styles.sectionTitle}>{MESSAGES.SECTION_TITLE}</Text>
           </View>
-          <TouchableOpacity style={styles.hamburgerBtn} onPress={() => navigation.openDrawer()}>
-            <Feather name="menu" size={20} color="#1e293b" />
+          <TouchableOpacity style={styles.hamburgerBtn} onPress={() => (navigation as any).openDrawer()}>
+            <Feather name="menu" size={20} color={COLORS.TEXT_MAIN} />
           </TouchableOpacity>
         </View>
       </View>
 
+      {/* Lista Principal */}
       <FlatList 
         data={allCoros} 
         keyExtractor={(item) => item.id} 
-        renderItem={({ item }) => {
-          const emails = (item as any).correosNotificacion || [];
-          const tieneCorreos = emails.length > 0;
-
-          return (
-            <TouchableOpacity 
-              style={styles.coroCard} 
-              activeOpacity={0.7} 
-              onPress={() => handleOpenDetails(item)}
-            >
-              <View style={styles.cardIconBox}>
-                <Ionicons name="business-outline" size={24} color="#d946ef" />
-              </View>
-              <View style={styles.cardContent}>
-                <Text style={styles.cardTitle}>{item.nombre}</Text>
-                {item.direccion ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-                    <Ionicons name="location-outline" size={12} color="#64748b" style={{ marginRight: 4 }} />
-                    <Text style={styles.cardSubtitle}>{item.direccion}</Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <View style={styles.cardActionsGroup}>
-                <TouchableOpacity 
-                  style={[styles.mailBtn, tieneCorreos && styles.mailBtnActive]} 
-                  onPress={(e) => {
-                    e.stopPropagation(); 
-                    setSelectedCoroForEmail(item);
-                    setIsEmailModalVisible(true);
-                  }}
-                >
-                  <Ionicons name={tieneCorreos ? "mail" : "mail-outline"} size={18} color={tieneCorreos ? "#2563eb" : "#94a3b8"} />
-                  {tieneCorreos && (
-                    <View style={styles.mailBadge}>
-                      <Text style={styles.mailBadgeText}>{emails.length}</Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={styles.dotsBtn} 
-                  onPress={(e) => {
-                    e.stopPropagation(); 
-                    // 👇 LLAMAMOS AL NUEVO MODAL EN LUGAR DE ALERT.ALERT 👇
-                    setCoroToDelete(item);
-                    setIsDeleteModalVisible(true);
-                  }}
-                >
-                  <Ionicons name="ellipsis-vertical" size={20} color="#94a3b8" />
-                </TouchableOpacity>
-              </View>
-            </TouchableOpacity>
-          );
-        }} 
+        renderItem={({ item }) => (
+          <CoroCard 
+            coro={item}
+            onPress={() => handleOpenDetails(item)}
+            onEmailPress={() => { setActiveItems(prev => ({ ...prev, toEmail: item })); toggleModal('email', true); }}
+            onDeletePress={() => { setActiveItems(prev => ({ ...prev, toDelete: item })); toggleModal('delete', true); }}
+          />
+        )} 
         contentContainerStyle={styles.listContent} 
         showsVerticalScrollIndicator={false} 
         ListEmptyComponent={
-          <View style={{ alignItems: 'center', marginTop: 40 }}>
-            <Ionicons name="business-outline" size={48} color="#cbd5e1" style={{ marginBottom: 12 }} />
-            <Text style={{ textAlign: 'center', color: '#94a3b8' }}>No tienes coros registrados.</Text>
+          <View style={styles.emptyStateContainer}>
+            <Ionicons name="business-outline" size={48} color={COLORS.BORDER_DARK} style={styles.emptyIcon} />
+            <Text style={styles.emptyStateText}>{MESSAGES.EMPTY_COROS}</Text>
           </View>
         } 
       />
       
+      {/* Botón Flotante */}
       <TouchableOpacity 
         style={[styles.fabContainer, { bottom: insets.bottom + 25 }]} 
         activeOpacity={0.9} 
         onPress={handleOpenNew}
       >
         <View style={styles.fab}>
-          <Feather name="plus" size={32} color="white" />
+          <Feather name="plus" size={32} color={COLORS.TEXT_LIGHT} />
         </View>
       </TouchableOpacity>
 
       {/* MODAL DE EDICIÓN / CREACIÓN */}
-      <Modal visible={isModalVisible} transparent={true} animationType="fade">
+      <Modal visible={modals.form} transparent={true} animationType="fade">
         <KeyboardAvoidingView style={styles.modalOverlayForm} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.modalContent}>
-            <TouchableOpacity style={styles.closeModalBtn} onPress={() => setModalVisible(false)}>
-              <Ionicons name="close" size={20} color="#64748b" />
+            <TouchableOpacity style={styles.closeModalBtn} onPress={() => toggleModal('form', false)}>
+              <Ionicons name="close" size={20} color={COLORS.TEXT_SECONDARY} />
             </TouchableOpacity>
             
             <Text style={styles.modalTitle}>
-              {coroToEdit ? (isReadOnly ? 'Detalles del Coro' : 'Editar Coro') : 'Nuevo Coro'}
+              {activeItems.toEdit ? (isReadOnly ? 'Detalles del Coro' : 'Editar Coro') : 'Nuevo Coro'}
             </Text>
 
             <View pointerEvents={isReadOnly ? 'none' : 'auto'} style={{ opacity: isReadOnly ? 0.9 : 1 }}>
@@ -264,72 +397,78 @@ export const CoroView = () => {
 
             <View style={styles.modalActions}>
               {isReadOnly ? (
-                <CustomButton title="Editar Coro" variant="primary" onPress={() => setIsReadOnly(false)} style={{ flex: 1 }} />
+                <CustomButton title="Editar Coro" variant="primary" onPress={() => setIsReadOnly(false)} style={styles.flexOne} />
               ) : (
                 <>
-                  <CustomButton title="Cancelar" variant="secondary" onPress={() => setModalVisible(false)} style={{flex: 1}} />
-                  <CustomButton title="Guardar" variant="primary" onPress={handleSubmit(onSubmitCoro)} disabled={!isValid || !isDirty} style={{flex: 1}} />
+                  <CustomButton title="Cancelar" variant="secondary" onPress={() => toggleModal('form', false)} style={styles.flexOne} />
+                  <CustomButton title="Guardar" variant="primary" onPress={handleSubmit(onSubmitCoro)} disabled={!isValid || !isDirty} style={styles.flexOne} />
                 </>
               )}
             </View>
-
           </View>
         </KeyboardAvoidingView>
       </Modal>
 
       {/* MODAL DE CORREOS */}
-      {selectedCoroForEmail && (
+      {activeItems.toEmail && (
         <EmailManagerModal
-          visible={isEmailModalVisible}
-          onClose={() => {
-            setIsEmailModalVisible(false);
-            setSelectedCoroForEmail(null);
-          }}
+          visible={modals.email}
+          onClose={() => { toggleModal('email', false); setActiveItems(prev => ({ ...prev, toEmail: null })); }}
           onSave={handleSaveEmails}
-          coroNombre={selectedCoroForEmail.nombre}
-          initialEmails={(selectedCoroForEmail as any).correosNotificacion || []}
+          coroNombre={activeItems.toEmail.nombre}
+          initialEmails={activeItems.toEmail.correosNotificacion || []}
         />
       )}
     </SafeAreaView>
   );
-};
+}
 
+// ============================================================================
+// 5. ESTILOS
+// ============================================================================
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f8fafc' },
-  header: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, backgroundColor: '#ffffff', zIndex: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  flexOne: { flex: 1 },
+  safeArea: { flex: 1, backgroundColor: COLORS.BG_MAIN },
+  header: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, backgroundColor: COLORS.BG_SURFACE, zIndex: 10, borderBottomWidth: 1, borderBottomColor: COLORS.BORDER_LIGHT },
   headerTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   headerLeft: { flexDirection: 'column' },
   logoContainer: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  logoIconBg: { backgroundColor: '#2563eb', padding: 6, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  appTitle: { fontSize: 18, fontWeight: '900', color: '#1e293b', letterSpacing: -0.5 },
-  sectionTitle: { fontSize: 26, fontWeight: 'bold', color: '#1e293b' },
-  hamburgerBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2, marginTop: 4 },
+  logoIconBg: { backgroundColor: COLORS.PRIMARY, padding: 6, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  appTitle: { fontSize: 18, fontWeight: '900', color: COLORS.TEXT_MAIN, letterSpacing: -0.5 },
+  sectionTitle: { fontSize: 26, fontWeight: 'bold', color: COLORS.TEXT_MAIN },
+  hamburgerBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.BG_SURFACE, borderWidth: 1, borderColor: COLORS.BORDER_DARK, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2, marginTop: 4 },
   
   listContent: { padding: 24, paddingBottom: 120 },
-  coroCard: { backgroundColor: '#ffffff', borderRadius: 16, padding: 16, marginBottom: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#f1f5f9', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  cardIconBox: { width: 50, height: 50, borderRadius: 12, backgroundColor: '#fdf4ff', justifyContent: 'center', alignItems: 'center', marginRight: 16 },
+  coroCard: { backgroundColor: COLORS.BG_SURFACE, borderRadius: 16, padding: 16, marginBottom: 16, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.BORDER_LIGHT, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+  cardIconBox: { width: 50, height: 50, borderRadius: 12, backgroundColor: COLORS.BG_ICON_CORO, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
   cardContent: { flex: 1 },
-  cardTitle: { fontSize: 16, fontWeight: 'bold', color: '#1e293b', marginBottom: 4 },
-  cardSubtitle: { fontSize: 13, color: '#64748b' },
+  cardTitle: { fontSize: 16, fontWeight: 'bold', color: COLORS.TEXT_MAIN, marginBottom: 4 },
+  addressRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+  addressIcon: { marginRight: 4 },
+  cardSubtitle: { fontSize: 13, color: COLORS.TEXT_SECONDARY },
   
   cardActionsGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  mailBtn: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', justifyContent: 'center', alignItems: 'center', position: 'relative' },
-  mailBtnActive: { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' },
-  mailBadge: { position: 'absolute', top: -4, right: -4, backgroundColor: '#2563eb', borderRadius: 9, minWidth: 18, height: 18, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },
-  mailBadgeText: { color: '#ffffff', fontSize: 10, fontWeight: '900' },
+  mailBtn: { width: 38, height: 38, borderRadius: 10, backgroundColor: COLORS.BG_MAIN, borderWidth: 1, borderColor: COLORS.BORDER_DARK, justifyContent: 'center', alignItems: 'center', position: 'relative' },
+  mailBtnActive: { backgroundColor: COLORS.PRIMARY_LIGHT, borderColor: COLORS.PRIMARY_BORDER },
+  mailBadge: { position: 'absolute', top: -4, right: -4, backgroundColor: COLORS.PRIMARY, borderRadius: 9, minWidth: 18, height: 18, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },
+  mailBadgeText: { color: COLORS.TEXT_LIGHT, fontSize: 10, fontWeight: '900' },
   dotsBtn: { padding: 8 },
   
-  fabContainer: { position: 'absolute', bottom: 24, right: 24, zIndex: 999, elevation: 999 },
-  fab: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'center', shadowColor: '#2563eb', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 8, borderWidth: 2, borderColor: '#ffffff' },
+  fabContainer: { position: 'absolute', right: 24, zIndex: 999, elevation: 999 },
+  fab: { width: 60, height: 60, borderRadius: 30, backgroundColor: COLORS.PRIMARY, justifyContent: 'center', alignItems: 'center', shadowColor: COLORS.PRIMARY, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 8, borderWidth: 2, borderColor: COLORS.TEXT_LIGHT },
   
-  modalOverlayForm: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end', flexDirection: 'column' },
-  modalContent: { width: '100%', backgroundColor: '#ffffff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '90%', shadowColor: '#000', shadowOffset: {width: 0, height: -10}, shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
-  closeModalBtn: { position: 'absolute', top: 20, right: 20, width: 32, height: 32, backgroundColor: '#f1f5f9', borderRadius: 16, justifyContent: 'center', alignItems: 'center', zIndex: 10 },
-  modalTitle: { fontSize: 20, fontWeight: '900', color: '#1e293b', marginBottom: 24, paddingRight: 30 },
+  modalOverlayForm: { flex: 1, backgroundColor: COLORS.OVERLAY, justifyContent: 'flex-end', flexDirection: 'column' },
+  modalContent: { width: '100%', backgroundColor: COLORS.BG_SURFACE, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: '90%', shadowColor: '#000', shadowOffset: {width: 0, height: -10}, shadowOpacity: 0.1, shadowRadius: 20, elevation: 10 },
+  closeModalBtn: { position: 'absolute', top: 20, right: 20, width: 32, height: 32, backgroundColor: COLORS.BORDER_LIGHT, borderRadius: 16, justifyContent: 'center', alignItems: 'center', zIndex: 10 },
+  modalTitle: { fontSize: 20, fontWeight: '900', color: COLORS.TEXT_MAIN, marginBottom: 24, paddingRight: 30 },
   
   inputGroup: { marginBottom: 16 },
-  label: { fontSize: 11, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: 8 },
-  input: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, color: '#1e293b', fontWeight: '600' },
-  inputError: { borderColor: '#ef4444' },
-  modalActions: { flexDirection: 'row', gap: 12, marginTop: 12 }
+  label: { fontSize: 11, fontWeight: '800', color: COLORS.TEXT_SECONDARY, textTransform: 'uppercase', marginBottom: 8 },
+  input: { backgroundColor: COLORS.BG_MAIN, borderWidth: 1, borderColor: COLORS.BORDER_DARK, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, color: COLORS.TEXT_MAIN, fontWeight: '600' },
+  inputError: { borderColor: COLORS.ERROR_TEXT },
+  modalActions: { flexDirection: 'row', gap: 12, marginTop: 12 },
+
+  emptyStateContainer: { alignItems: 'center', marginTop: 40 },
+  emptyIcon: { marginBottom: 12 },
+  emptyStateText: { textAlign: 'center', color: COLORS.TEXT_MUTED },
 });

@@ -1,29 +1,48 @@
-// frontend-snc/src/store/useCoroStore.ts
+/**
+ * @file useCoroStore.ts
+ * @description Gestor de estado global (Zustand) para la aplicación.
+ * Maneja operaciones en memoria para Usuarios, Eventos (y su asistencia) y Canciones.
+ */
 
+// ============================================================================
+// 1. IMPORTACIONES
+// ============================================================================
+// [A] Core / Framework
+// (No aplica para archivos de estado)
+
+// [B] Librerías de terceros (Vendor)
 import { create } from 'zustand';
-// <-- IMPORTACIÓN MODIFICADA: Agregamos EstadoAsistencia
-import { User, CoroEvent, Song, EstadoAsistencia } from '../models/types'; 
 
-interface CoroState {
-  // Estado de Usuarios
+// [C] Componentes, Hooks, Utils y Estilos internos
+import { User, CoroEvent, Song, EstadoAsistencia, EVENT_TYPES, LITURGICAL_SEASONS, CALCULATED_ROLES, ATTENDANCE_STATUS } from '../models/types'; 
+
+// ============================================================================
+// 2. CONTRATOS LOCALES Y CONSTANTES
+// ============================================================================
+export interface CoroState {
   users: User[];
   addUser: (user: Omit<User, 'id'>) => void;
   
-  // Estado de Eventos
   events: CoroEvent[];
   addEvent: (event: Omit<CoroEvent, 'id'>) => void;
   updateEventMembers: (eventId: string, convocados: string[]) => void;
-  
-  // <-- NUEVA ACCIÓN: Para registrar la asistencia individual
   updateEventAttendance: (eventId: string, userId: string, estado: EstadoAsistencia) => void;
   
-  // Estado de Repertorio Musical
   songs: Song[];
   addSong: (song: Omit<Song, 'id'>) => void;
 }
 
-// Mocks de Usuarios 
-const mockUsers: User[] = [
+// Generadores de IDs tipados
+const ID_PREFIXES = {
+  USER: 'usr-',
+  EVENT: 'evt-',
+  SONG: 'sng-',
+} as const;
+
+// ----------------------------------------------------------------------------
+// Semillas Iniciales (Mocks) alineadas estrictamente al modelo types.ts
+// ----------------------------------------------------------------------------
+const MOCK_USERS: User[] = [
   {
     id: 'usr-1',
     nombre: 'Valeria',
@@ -31,7 +50,8 @@ const mockUsers: User[] = [
     fecha_nacimiento: '1995-08-03',
     es_cantante: true,
     es_musico: false,
-    rol_calculado: 'Cantante',
+    rol_calculado: CALCULATED_ROLES.CANTANTE,
+    rol: 'Integrante',
   },
   {
     id: 'usr-2',
@@ -40,72 +60,77 @@ const mockUsers: User[] = [
     fecha_nacimiento: '1992-05-14',
     es_cantante: true,
     es_musico: true,
-    rol_calculado: 'Polivalente',
+    rol_calculado: CALCULATED_ROLES.POLIVALENTE,
+    rol: 'Integrante',
     instrumento: 'Guitarra Acústica',
   }
 ];
 
-// Mocks de Eventos 
-const mockEvents: CoroEvent[] = [
+const MOCK_EVENTS: CoroEvent[] = [
   {
     id: 'evt-1',
     titulo: 'Canto en Tiempo Ordinario',
-    tipo: 'Misa',
+    tipo: EVENT_TYPES.MISA,
     fecha: '2026-07-28',
     hora: '08:00',
-    lugar: 'Parroquia Principal',
-    tiempo_liturgico: 'ordinario',
-    partes_misa: ['Entrada', 'Piedad', 'Aleluya', 'Comunión', 'Salida'],
+    tiempo_liturgico: LITURGICAL_SEASONS.ORDINARIO,
     notas_descripcion: 'Revisar partitura del Aleluya. Llegar 30 mins antes para afinar guitarras.',
     convocados: ['usr-1', 'usr-2'], 
     setlist: [], 
-    // <-- NUEVO: Mock de asistencia (Valeria asistió, Miguel faltó)
     asistencia: {
-      'usr-1': 'presente',
-      'usr-2': 'ausente'
+      'usr-1': ATTENDANCE_STATUS.PRESENTE,
+      'usr-2': ATTENDANCE_STATUS.AUSENTE
     }
   },
   {
     id: 'evt-2',
     titulo: 'Práctica de Voces',
-    tipo: 'Ensayo',
+    tipo: EVENT_TYPES.ENSAYO,
     fecha: '2026-08-02',
     hora: '19:30',
-    lugar: 'Salón Parroquial',
     notas_descripcion: 'Solo asistencia de Sopranos y Tenores. Traer letras impresas.',
     convocados: ['usr-1'], 
     setlist: [],
-    asistencia: {} // Inicialmente vacío
+    asistencia: {} 
   }
 ];
 
-// Mocks de Repertorio
-const mockSongs: Song[] = [
+const MOCK_SONGS: Song[] = [
   {
     id: 'sng-1',
     titulo: 'Pescador de Hombres',
-    autor: 'Cesáreo Gabaráin',
-    tono: 'C',
+    artista: 'Cesáreo Gabaráin',
+    tonoBase: 'C',
     bpm: '80',
-    enlace: 'https://youtube.com/watch?v=ejemplo',
     letra: 'Tú has [C]venido a la o[G]rilla,\nno has bus[Am]cado ni a sabios ni a [Em]ricos,\ntan [F]sólo quieres que [C]yo te si[G]ga.\n\nSe[C]ñor, me has mi[G]rado a los o[Am]jos,\nsonri[F]endo has [C]dicho mi nom[G]bre.',
   }
 ];
 
+// ============================================================================
+// 3. SUBRUTINAS, CUSTOM HOOKS Y SERVICIOS LOCALES 
+// ============================================================================
+/** Genera un ID único para los nuevos registros en el estado local */
+function generateId(prefix: string): string {
+  return `${prefix}${Date.now()}`;
+}
+
+// ============================================================================
+// 4. NÚCLEO / COMPONENTE PRINCIPAL (ZUSTAND STORE)
+// ============================================================================
 export const useCoroStore = create<CoroState>((set) => ({
   // --- Módulo Usuarios ---
-  users: mockUsers,
+  users: MOCK_USERS,
   addUser: (userData) => {
     set((state) => ({
-      users: [...state.users, { ...userData, id: `usr-${Date.now()}` }],
+      users: [...state.users, { ...userData, id: generateId(ID_PREFIXES.USER) }],
     }));
   },
 
   // --- Módulo Eventos ---
-  events: mockEvents,
+  events: MOCK_EVENTS,
   addEvent: (eventData) => {
     set((state) => ({
-      events: [...state.events, { ...eventData, id: `evt-${Date.now()}` }],
+      events: [...state.events, { ...eventData, id: generateId(ID_PREFIXES.EVENT) }],
     }));
   },
 
@@ -119,7 +144,6 @@ export const useCoroStore = create<CoroState>((set) => ({
     }));
   },
 
-  // <-- NUEVO: Lógica para actualizar la asistencia inmutablemente
   updateEventAttendance: (eventId, userId, estado) => {
     set((state) => ({
       events: state.events.map((evento) => {
@@ -127,8 +151,8 @@ export const useCoroStore = create<CoroState>((set) => ({
           return {
             ...evento,
             asistencia: {
-              ...evento.asistencia, // Copiamos las asistencias previas
-              [userId]: estado,     // Agregamos o pisamos el estado del usuario específico
+              ...evento.asistencia, 
+              [userId]: estado,    
             },
           };
         }
@@ -138,10 +162,10 @@ export const useCoroStore = create<CoroState>((set) => ({
   },
 
   // --- Módulo Repertorio ---
-  songs: mockSongs,
+  songs: MOCK_SONGS,
   addSong: (songData) => {
     set((state) => ({
-      songs: [...state.songs, { ...songData, id: `sng-${Date.now()}` }],
+      songs: [...state.songs, { ...songData, id: generateId(ID_PREFIXES.SONG) }],
     }));
   },
 }));

@@ -1,492 +1,476 @@
-// frontend-snc/src/screens/Dashboard/views/MetricsDashboardView.tsx
+/**
+ * @file DashboardView.tsx
+ * @description Vista principal del Dashboard. Muestra los próximos eventos del coro 
+ * y notificaciones de cumpleaños.
+ */
 
-import React, { useMemo, useState } from 'react'; 
+// ============================================================================
+// 1. IMPORTACIONES
+// ============================================================================
+// [A] Core / Framework
+import React, { useMemo, useState, useCallback } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Modal } from 'react-native';
+
+// [B] Librerías de terceros (Vendor)
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  ScrollView, 
-  TouchableOpacity,
-  Dimensions
-} from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, NavigationProp } from '@react-navigation/native';
+import { Ionicons, Feather } from '@expo/vector-icons';
 
-// Íconos Vectoriales de Expo
-import { Ionicons } from '@expo/vector-icons';
+// [C] Componentes, Hooks, Utils y Estilos internos
+import { useCoroContext } from '../../../context/CoroContext';
+import { CoroEvent, User } from '../../../models/types';
+import { LoadingModal } from '../../../components/LoadingModal';
+import { ConfirmModal } from '../../../components/ConfirmModal';
 
-// Importaciones de estado y modelos locales
-import { useCoroStore } from '../../../store/useCoroStore';
-import { User } from '../../../models/types';
-import { BarChart } from 'react-native-chart-kit'; 
+// ============================================================================
+// 2. CONTRATOS LOCALES Y CONSTANTES
+// ============================================================================
+export interface MemberWithBirthday extends User {
+  fechaNacimiento?: string;
+  fecha_nacimiento: string;
+  diasRestantes: number;
+}
 
-const { width } = Dimensions.get('window');
+export interface SemanticStyle {
+  border: string;
+  bgBadge: string;
+  textBadge: string;
+}
 
-export const MetricsDashboardView = () => {
-  const navigation = useNavigation();
-  
-  // 1. Extraemos el estado global
-  const events = useCoroStore(state => state.events);
-  const users = useCoroStore(state => state.users);
+export interface EventToDelete {
+  id: string;
+  titulo: string;
+}
 
-  // 2. LÓGICA SCRUM-71: Cálculos de métricas procesados en memoria
-  const metrics = useMemo(() => {
-    // Filtramos solo los eventos que ya tienen algún registro de asistencia
-    const evaluatedEvents = events.filter(
-      e => e.asistencia && Object.keys(e.asistencia).length > 0
-    );
+// Constantes inmutables
+const CONFIG = {
+  MAX_BIRTHDAY_DAYS: 14,
+  MAX_UPCOMING_EVENTS: 3,
+  LOADER_DELAY_MS: 1200,
+} as const;
 
-    const completedCount = evaluatedEvents.length;
+const ROLES = {
+  DIRECTOR: 'director',
+  INTEGRANTE: 'integrante',
+} as const;
 
-    // Cálculo 1: Asistencia Global
-    let totalSummoned = 0;
-    let totalPresent = 0;
+const EVENT_TYPES = {
+  MISA: 'Misa',
+  ENSAYO: 'Ensayo',
+} as const;
 
-    evaluatedEvents.forEach(evento => {
-      totalSummoned += evento.convocados.length;
-      if (evento.asistencia) {
-        Object.values(evento.asistencia).forEach(estado => {
-          if (estado === 'presente') totalPresent++;
-        });
+const MESSAGES = {
+  LOADING_EVENTS: 'Cargando tus eventos...',
+  DELETE_TITLE: 'Eliminar Evento',
+  DELETE_CONFIRM: 'Sí, eliminar',
+  FREE_AGENDA_TITLE: 'Agenda libre',
+  FREE_AGENDA_BODY: 'No hay eventos próximos registrados en el trimestre.',
+  BDAY_TITLE: '¡Próximo cumpleaños! 🎂',
+  BDAY_EMPTY: 'No hay cumpleaños próximos en las siguientes 2 semanas.',
+  NOTED: '¡Anotado!',
+} as const;
+
+const COLORS = {
+  PRIMARY: '#2563eb',
+  PRIMARY_LIGHT: '#eff6ff',
+  TEXT_MAIN: '#1e293b',
+  TEXT_MUTED: '#64748b',
+  TEXT_LIGHT: '#ffffff',
+  TEXT_SECONDARY: '#475569',
+  BG_MAIN: '#f8fafc',
+  BG_SURFACE: '#ffffff',
+  BORDER: '#f1f5f9',
+  BORDER_DARK: '#e2e8f0',
+  DANGER: '#ef4444',
+  SEMANTIC: {
+    MISA: { border: '#3b82f6', bgBadge: '#eff6ff', textBadge: '#2563eb' },
+    ENSAYO: { border: '#a855f7', bgBadge: '#faf5ff', textBadge: '#9333ea' },
+    DEFAULT: { border: '#f59e0b', bgBadge: '#fffbeb', textBadge: '#d97706' },
+  }
+} as const;
+
+// ============================================================================
+// 3. SUBRUTINAS, CUSTOM HOOKS Y SERVICIOS LOCALES 
+// ============================================================================
+/**
+ * Hook orquestador de los estados de carga asíncronos y sincronización de sesión.
+ */
+function useDashboardLoader(reloadSession?: () => Promise<void>) {
+  const [isLoading, setIsLoading] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => { 
+      let isActive = true;
+
+      const loadData = async () => {
+        if (isActive) setIsLoading(true);
+        if (reloadSession) await reloadSession();
+        
+        setTimeout(() => {
+          if (isActive) setIsLoading(false);
+        }, CONFIG.LOADER_DELAY_MS); 
+      };
+      
+      loadData();
+
+      return () => { isActive = false; };
+    }, [reloadSession])
+  );
+
+  return isLoading;
+}
+
+/**
+ * Hook para procesar y aislar la lógica de cálculo del próximo cumpleaños.
+ */
+function useNextBirthday(users: User[]): MemberWithBirthday | null {
+  return useMemo(() => {
+    if (!users || users.length === 0) return null;
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    let closestMember: MemberWithBirthday | null = null;
+    let minDays = CONFIG.MAX_BIRTHDAY_DAYS + 1; 
+
+    users.forEach((user) => {
+      // Cast seguro temporal para acceder a propiedades no estandarizadas
+      const member = user as any; 
+      const fechaNac = member.fechaNacimiento || member.fecha_nacimiento;
+      if (!fechaNac) return;
+
+      const [y, m, d] = fechaNac.split('-');
+      if (!m || !d) return;
+
+      let bday = new Date(today.getFullYear(), parseInt(m, 10) - 1, parseInt(d, 10));
+      
+      if (bday < today) {
+        bday = new Date(today.getFullYear() + 1, parseInt(m, 10) - 1, parseInt(d, 10));
       }
-    });
 
-    const globalPercent = totalSummoned === 0 
-      ? 0 
-      : Math.round((totalPresent / totalSummoned) * 100);
+      const diffTime = bday.getTime() - today.getTime();
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
-    // Cálculo 2: Integrante Estrella
-    let bestUser: User | null = null;
-    let maxAttendance = 0;
-    let totalSummonedForBest = 0;
-
-    users.forEach(user => {
-      let userSummonedCount = 0;
-      let userPresentCount = 0;
-
-      evaluatedEvents.forEach(evento => {
-        if (evento.convocados.includes(user.id)) {
-          userSummonedCount++;
-          if (evento.asistencia && evento.asistencia[user.id] === 'presente') {
-            userPresentCount++;
-          }
+      if (diffDays >= 0 && diffDays <= CONFIG.MAX_BIRTHDAY_DAYS) {
+        if (diffDays < minDays) {
+          minDays = diffDays;
+          closestMember = { ...member, diasRestantes: diffDays };
         }
-      });
-
-      // Si este usuario tiene más asistencias que el récord actual, toma la corona
-      if (userPresentCount > maxAttendance && userPresentCount > 0) {
-        maxAttendance = userPresentCount;
-        bestUser = user;
-        totalSummonedForBest = userSummonedCount;
       }
     });
 
-    return {
-      completedEvents: completedCount,
-      globalAttendance: globalPercent,
-      topMember: bestUser ? {
-        user: bestUser as User, 
-        presentCount: maxAttendance,
-        summonedCount: totalSummonedForBest
-      } : null
-    };
-  }, [events, users]);
+    return closestMember;
+  }, [users]);
+}
 
-  // <-- SCRUM-72 - Datos Mockeados para el gráfico de barras
-  const [barChartData] = useState({
-    labels: ["Ene", "Feb", "Mar", "Abr", "May", "Jun"],
-    datasets: [
-      {
-        data: [75, 82, 80, 88, 85, 92] // % de asistencia mensual mockeado
-      }
-    ]
-  });
+/**
+ * Hook para filtrar y ordenar cronológicamente los eventos del coro.
+ */
+function useUpcomingEvents(allEvents: CoroEvent[], role: string | null, loggedUserData: User | null): CoroEvent[] {
+  return useMemo(() => {
+    let filtered = [...allEvents]; 
+    
+    if (role === ROLES.INTEGRANTE && loggedUserData) {
+      filtered = filtered.filter(e => 
+        e.convocados?.includes(loggedUserData.id) && e.coro === loggedUserData.coro 
+      );
+    }
+    
+    filtered.sort((a, b) => new Date(`${a.fecha}T${a.hora}`).getTime() - new Date(`${b.fecha}T${b.hora}`).getTime());
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const upcomingEvents = filtered.filter(e => {
+       const [yyyy, mm, dd] = e.fecha.split('-');
+       const eventDate = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+       return eventDate >= today;
+    });
 
-  // <-- SCRUM-72 - Configuración visual del gráfico
-  const chartConfig = {
-    backgroundColor: '#ffffff',
-    backgroundGradientFrom: '#ffffff',
-    backgroundGradientTo: '#ffffff',
-    decimalPlaces: 0,
-    color: (opacity = 1) => `rgba(37, 99, 235, ${opacity})`,
-    labelColor: (opacity = 1) => `rgba(100, 116, 139, ${opacity})`,
-    style: {
-      borderRadius: 16
-    },
-    propsForDots: {
-      r: "6",
-      strokeWidth: "2",
-      stroke: "#ffa726"
-    },
-    barPercentage: 0.6
+    return upcomingEvents.slice(0, CONFIG.MAX_UPCOMING_EVENTS);
+  }, [allEvents, role, loggedUserData]);
+}
+
+/**
+ * Subrutinas puras para UI y formateo.
+ */
+function getSemanticStyle(tipo: string): SemanticStyle {
+  switch (tipo) {
+    case EVENT_TYPES.MISA: return COLORS.SEMANTIC.MISA;
+    case EVENT_TYPES.ENSAYO: return COLORS.SEMANTIC.ENSAYO;
+    default: return COLORS.SEMANTIC.DEFAULT;
+  }
+}
+
+function formatShortDate(fechaStr: string): string {
+  const opciones: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric' };
+  const [yyyy, mm, dd] = fechaStr.split('-');
+  const fecha = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+  const formato = fecha.toLocaleDateString('es-ES', opciones);
+  return formato.charAt(0).toUpperCase() + formato.slice(1);
+}
+
+// ============================================================================
+// 4. NÚCLEO / COMPONENTE PRINCIPAL
+// ============================================================================
+export function DashboardView() {
+  // A. Estado de Interfaz (Local)
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation<NavigationProp<any>>();
+  
+  const [showNotifBox, setShowNotifBox] = useState(false);
+  const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
+  const [eventToDelete, setEventToDelete] = useState<EventToDelete | null>(null);
+
+  // B. Orquestación / Hooks de Dominio
+  const { state, deleteEvent, role, loggedUserData, reloadSession } = useCoroContext();
+  const allEvents = state?.events || [];
+  const allUsers = state?.users || [];
+
+  const isLoading = useDashboardLoader(reloadSession);
+  const nextBirthday = useNextBirthday(allUsers);
+  const nextThreeEvents = useUpcomingEvents(allEvents, role, loggedUserData);
+
+  // C. Orquestación de Eventos (Handlers)
+  const executeDelete = () => {
+    if (eventToDelete) {
+      deleteEvent(eventToDelete.id);
+      setEventToDelete(null);
+    }
+    setIsDeleteModalVisible(false);
   };
 
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      
-      <View style={[styles.blob, styles.blobBlue]} />
-      <View style={[styles.blob, styles.blobPurple]} />
+  const handleOpenDeleteModal = (evento: CoroEvent, e: any) => {
+    e.stopPropagation();
+    setEventToDelete({ id: evento.id, titulo: evento.titulo });
+    setIsDeleteModalVisible(true);
+  };
 
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          {/* Reemplazo: Flecha Nativa */}
-          <Ionicons name="arrow-back" size={24} color="#1e293b" />
+  const handleEditEvent = (evento: CoroEvent) => {
+    if (role === ROLES.DIRECTOR) {
+      navigation.navigate('NewEvent', { eventoToEdit: evento });
+    }
+  };
+
+  // D. Cláusulas de Guarda (Early Returns para Error/Loading)
+  // Devuelve el contenedor limpio con el loader activo antes de pintar sub-componentes pesados
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <LoadingModal visible={true} message={MESSAGES.LOADING_EVENTS} />
+      </SafeAreaView>
+    );
+  }
+
+  // E. Renderizado Principal (Happy Path)
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      
+      {/* Modales Controlados */}
+      <ConfirmModal 
+        visible={isDeleteModalVisible}
+        title={MESSAGES.DELETE_TITLE}
+        message={`¿Estás seguro de que deseas eliminar el evento "${eventToDelete?.titulo}"?`}
+        confirmText={MESSAGES.DELETE_CONFIRM}
+        onCancel={() => setIsDeleteModalVisible(false)}
+        onConfirm={executeDelete}
+      />
+
+      <Modal visible={showNotifBox} transparent animationType="fade">
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowNotifBox(false)}>
+          <View style={styles.notifBox}>
+            <View style={styles.notifHeader}>
+              <Text style={styles.notifTitle}>{MESSAGES.BDAY_TITLE}</Text>
+            </View>
+            <Text style={styles.notifText}>
+              {nextBirthday 
+                ? `El cumpleaños de ${nextBirthday.nombre} se acerca. ¡Faltan solo ${nextBirthday.diasRestantes} ${nextBirthday.diasRestantes === 1 ? 'día' : 'días'}!`
+                : MESSAGES.BDAY_EMPTY}
+            </Text>
+            <TouchableOpacity style={styles.closeNotifBtn} onPress={() => setShowNotifBox(false)}>
+              <Text style={styles.closeNotifText}>{MESSAGES.NOTED}</Text>
+            </TouchableOpacity>
+          </View>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Métricas Generales</Text>
-        <View style={{ width: 40 }} />
+      </Modal>
+
+      {/* Cabecera Principal */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <View style={styles.logoContainer}>
+            <View style={styles.logoIconBg}>
+              <Ionicons name="musical-notes" size={16} color={COLORS.TEXT_LIGHT} />
+            </View>
+            <Text style={styles.appTitle}>CoroSync</Text>
+          </View>
+          <Text style={styles.sectionTitle}>Próximos eventos</Text>
+        </View>
+        
+        <View style={styles.headerRight}>
+          <TouchableOpacity style={styles.hamburgerBtn} onPress={() => (navigation as any).openDrawer()}>
+            <Feather name="menu" size={20} color={COLORS.TEXT_MAIN} />
+          </TouchableOpacity>
+          
+          <TouchableOpacity style={styles.bellBtn} onPress={() => setShowNotifBox(true)}>
+            <Ionicons 
+              name={nextBirthday ? "notifications" : "notifications-outline"} 
+              size={20} 
+              color={nextBirthday ? COLORS.TEXT_MAIN : COLORS.TEXT_MUTED} 
+            />
+            {nextBirthday && <View style={styles.redDot} />}
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <ScrollView 
-        style={styles.mainScroll} 
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.headerTextContainer}>
-          <Text style={styles.greeting}>Resumen del Mes</Text>
-          <Text style={styles.subtitle}>Julio 2026</Text>
-        </View>
-
-        <View style={styles.cardsGrid}>
+      {/* Lista de Eventos */}
+      <ScrollView style={styles.mainScroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {nextThreeEvents.map((evento: CoroEvent) => {
+          const semantica = getSemanticStyle(evento.tipo);
+          const descripcionMostrar = evento.descripcion || evento.notas_descripcion;
           
-          <View style={styles.glassCard}>
-            <View style={styles.cardHeader}>
-              <View style={[styles.iconWrapper, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
-                {/* Reemplazo: Gráfico de Barras */}
-                <Ionicons name="bar-chart" size={22} color="#3b82f6" />
-              </View>
-              {metrics.globalAttendance >= 70 ? (
-                <Text style={styles.trendPositive}>↑ Óptimo</Text>
-              ) : (
-                <Text style={styles.trendNegative}>↓ Revisar</Text>
-              )}
-            </View>
-            <View style={styles.cardBody}>
-              <Text style={styles.kpiValue}>{metrics.globalAttendance}%</Text>
-              <Text style={styles.kpiLabel}>Asistencia General</Text>
-            </View>
-          </View>
+          return (
+            <TouchableOpacity 
+              key={evento.id} 
+              style={styles.eventCard} 
+              activeOpacity={0.7}
+              onPress={() => handleEditEvent(evento)}
+            >
+              <View style={[styles.cardLeftBorder, { backgroundColor: semantica.border }]} />
+              <View style={styles.cardInner}>
+                
+                {/* Columna Izquierda (Info de Evento) */}
+                <View style={styles.cardLeftCol}>
+                  <View style={styles.cardTextContent}>
+                    <Text style={styles.eventTitle}>{evento.titulo}</Text>
+                    {descripcionMostrar ? (
+                      <Text style={styles.eventNotes} numberOfLines={2}>{descripcionMostrar}</Text>
+                    ) : null}
+                  </View>
+                </View>
 
-          <View style={styles.glassCard}>
-            <View style={styles.cardHeader}>
-              <View style={[styles.iconWrapper, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
-                {/* Reemplazo: Edificio / Iglesia */}
-                <Ionicons name="business" size={22} color="#8b5cf6" />
-              </View>
-            </View>
-            <View style={styles.cardBody}>
-              <Text style={styles.kpiValue}>
-                {metrics.completedEvents < 10 ? `0${metrics.completedEvents}` : metrics.completedEvents}
-              </Text>
-              <Text style={styles.kpiLabel}>Eventos Completados</Text>
-            </View>
-          </View>
+                {/* Columna Derecha (Píldoras y Detalles) */}
+                <View style={styles.cardRightCol}>
+                  <View style={styles.topRightActions}>
+                    <View style={[styles.typeBadge, { backgroundColor: semantica.bgBadge }]}>
+                      <Text style={[styles.typeBadgeText, { color: semantica.textBadge }]}>
+                        {evento.tipo.toUpperCase()}
+                      </Text>
+                    </View>
+                    
+                    {role === ROLES.DIRECTOR && (
+                      <TouchableOpacity 
+                        style={styles.dotsBtn} 
+                        onPress={(e) => handleOpenDeleteModal(evento, e)}
+                      >
+                        <Ionicons name="ellipsis-vertical" size={18} color={COLORS.TEXT_MUTED} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
 
-        </View>
+                  <View style={styles.pillsContainer}>
+                    <View style={styles.smallPill}>
+                      <Ionicons name="business-outline" size={10} color={COLORS.TEXT_SECONDARY} style={styles.iconMargin} />
+                      <Text style={styles.smallPillText}>{(evento as any).etiquetas?.[0] || 'Tiempo Ordinario'}</Text>
+                    </View>
+                    <View style={styles.smallPill}>
+                      <Ionicons name="people-outline" size={10} color={COLORS.TEXT_SECONDARY} style={styles.iconMargin} />
+                      <Text style={styles.smallPillText}>{evento.coro || 'Voces Divinas'}</Text>
+                    </View>
+                    <View style={styles.smallPillBlue}>
+                      <Ionicons name="person-outline" size={10} color={COLORS.PRIMARY} style={styles.iconMargin} />
+                      <Text style={styles.smallPillTextBlue}>{evento.convocados?.length || 0} Voces</Text>
+                    </View>
+                  </View>
 
-        {metrics.topMember ? (
-          <View style={[styles.glassCard, styles.fullWidthCard]}>
-            <View style={styles.starHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {/* Reemplazo: Estrella de Asistencia */}
-                <Ionicons name="star" size={18} color="#f59e0b" style={{ marginRight: 6 }} />
-                <Text style={styles.starTitle}>Asistencia Perfecta</Text>
+                  <View style={styles.dateTimeContainer}>
+                    <Text style={styles.dateText}>{formatShortDate(evento.fecha)}</Text>
+                    <Text style={styles.timeText}>{evento.hora}</Text>
+                  </View>
+                </View>
               </View>
-              <Text style={styles.starBadge}>Destacado</Text>
-            </View>
-            
-            <View style={styles.memberRow}>
-              <View style={styles.memberAvatar}>
-                {/* Reemplazo: Íconos para Rol (Músico = Notas, Cantante = Micrófono) */}
-                <Ionicons 
-                  name={metrics.topMember.user.rol_calculado === 'Músico' ? 'musical-notes' : 'mic'} 
-                  size={24} 
-                  color="#64748b" 
-                />
-              </View>
-              <View style={styles.memberInfo}>
-                <Text style={styles.memberName}>
-                  {metrics.topMember.user.nombre} {metrics.topMember.user.apellido}
-                </Text>
-                <Text style={styles.memberRole}>
-                  {metrics.topMember.user.rol_calculado}
-                </Text>
-              </View>
-              <View style={styles.scoreContainer}>
-                <Text style={styles.scoreValue}>
-                  {metrics.topMember.presentCount}/{metrics.topMember.summonedCount}
-                </Text>
-                <Text style={styles.scoreLabel}>Eventos</Text>
-              </View>
-            </View>
-          </View>
-        ) : (
-          <View style={[styles.glassCard, styles.fullWidthCard, { alignItems: 'center', padding: 30 }]}>
-            {/* Reemplazo: Estado Vacío (Planta/Semilla -> Hoja Nativa) */}
-            <Ionicons name="leaf-outline" size={48} color="#cbd5e1" style={{ marginBottom: 12 }} />
-            <Text style={{ color: '#64748b', textAlign: 'center', fontWeight: '500' }}>
-              Registra la asistencia del primer evento para revelar al integrante destacado.
-            </Text>
+            </TouchableOpacity>
+          );
+        })}
+
+        {/* Estado Vacío */}
+        {nextThreeEvents.length === 0 && (
+          <View style={styles.emptyState}>
+            <Ionicons name="calendar-outline" size={48} color={COLORS.TEXT_MUTED} style={styles.emptyIcon} />
+            <Text style={styles.emptyStateTitle}>{MESSAGES.FREE_AGENDA_TITLE}</Text>
+            <Text style={styles.emptyStateText}>{MESSAGES.FREE_AGENDA_BODY}</Text>
           </View>
         )}
-
-        {/* <-- SCRUM-72 - Integración del Gráfico --> */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Tendencia Histórica</Text>
-          <Text style={styles.sectionSubtitle}>% Asistencia General (Ene - Jun)</Text>
-        </View>
-
-        {/* Tarjeta del Gráfico */}
-        <View style={[styles.glassCard, styles.chartCard]}>
-          <BarChart
-            data={barChartData}
-            width={width - 48 - 40} // Ancho de pantalla menos padding total
-            height={220}
-            yAxisLabel=""
-            yAxisSuffix="%"
-            chartConfig={chartConfig}
-            verticalLabelRotation={0}
-            style={{
-              marginVertical: 8,
-              borderRadius: 16
-            }}
-            fromZero={true}
-            showValuesOnTopOfBars={true}
-          />
-        </View>
-        {/* <-- FIN MODIFICACIÓN SCRUM-72 --> */}
-
       </ScrollView>
+
+      {/* Botón FAB Global */}
+      {role === ROLES.DIRECTOR && (
+        <TouchableOpacity 
+          style={[styles.globalFab, { bottom: insets.bottom + 24 }]} 
+          activeOpacity={0.9}
+          onPress={() => navigation.navigate('NewEvent')}
+        >
+          <Feather name="plus" size={32} color={COLORS.TEXT_LIGHT} />
+        </TouchableOpacity>
+      )}
     </SafeAreaView>
   );
-};
+}
 
+// ============================================================================
+// 5. ESTILOS
+// ============================================================================
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f8fafc', 
-  },
-  blob: {
-    position: 'absolute',
-    width: width * 0.8,
-    height: width * 0.8,
-    borderRadius: 9999,
-    opacity: 0.4,
-  },
-  blobBlue: {
-    top: -50,
-    right: -100,
-    backgroundColor: '#bfdbfe', 
-  },
-  blobPurple: {
-    top: 250,
-    left: -150,
-    backgroundColor: '#e9d5ff', 
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 16,
-    backgroundColor: 'transparent',
-    zIndex: 10,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#ffffff',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#1e293b',
-  },
-  mainScroll: {
-    flex: 1,
-    zIndex: 2,
-  },
-  scrollContent: {
-    padding: 24,
-    paddingBottom: 60,
-  },
-  headerTextContainer: {
-    marginBottom: 24,
-  },
-  greeting: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#64748b',
-    marginTop: 4,
-  },
-  cardsGrid: {
-    flexDirection: 'row',
-    gap: 16,
-    marginBottom: 16,
-  },
-  glassCard: {
-    flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.65)', 
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.9)', 
-    shadowColor: '#334155',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    elevation: 4,
-  },
-  fullWidthCard: {
-    width: '100%',
-    marginBottom: 24,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
-  },
-  iconWrapper: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  trendPositive: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#10b981',
-    backgroundColor: '#d1fae5',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  trendNegative: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#ef4444',
-    backgroundColor: '#fee2e2',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  cardBody: {
-    gap: 4,
-  },
-  kpiValue: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  kpiLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748b',
-    lineHeight: 18,
-  },
-  starHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  starTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  starBadge: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#8b5cf6',
-    backgroundColor: '#ede9fe',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    overflow: 'hidden',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  memberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#ffffff',
-  },
-  memberAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#f1f5f9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  memberInfo: {
-    flex: 1,
-  },
-  memberName: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1e293b',
-  },
-  memberRole: {
-    fontSize: 13,
-    color: '#64748b',
-    fontWeight: '500',
-  },
-  scoreContainer: {
-    alignItems: 'center',
-    paddingLeft: 12,
-    borderLeftWidth: 1,
-    borderLeftColor: '#e2e8f0',
-  },
-  scoreValue: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#2563eb',
-  },
-  scoreLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#94a3b8',
-  },
-  sectionHeader: {
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#1e293b',
-  },
-  sectionSubtitle: {
-    fontSize: 13,
-    color: '#64748b',
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  chartCard: {
-    width: '100%',
-    padding: 12,
-    alignItems: 'center',
-    marginBottom: 24,
-  }
+  safeArea: { flex: 1, backgroundColor: COLORS.BG_MAIN },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16, backgroundColor: COLORS.BG_SURFACE, zIndex: 10, borderBottomWidth: 1, borderBottomColor: COLORS.BORDER },
+  headerLeft: { flexDirection: 'column' },
+  logoContainer: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  logoIconBg: { backgroundColor: COLORS.PRIMARY, padding: 6, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  appTitle: { fontSize: 18, fontWeight: '900', color: COLORS.TEXT_MAIN, letterSpacing: -0.5 },
+  sectionTitle: { fontSize: 26, fontWeight: 'bold', color: COLORS.TEXT_MAIN },
+  headerRight: { flexDirection: 'column', alignItems: 'center', gap: 12 },
+  hamburgerBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.BG_SURFACE, borderWidth: 1, borderColor: COLORS.BORDER_DARK, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
+  bellBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.BG_SURFACE, borderWidth: 1, borderColor: COLORS.BORDER_DARK, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2, position: 'relative' },
+  redDot: { position: 'absolute', top: 10, right: 10, width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.DANGER, borderWidth: 2, borderColor: COLORS.BG_SURFACE },
+  
+  mainScroll: { flex: 1 },
+  scrollContent: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 100 }, 
+  
+  eventCard: { backgroundColor: COLORS.BG_SURFACE, borderRadius: 16, padding: 16, marginBottom: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2, borderWidth: 1, borderColor: COLORS.BORDER, position: 'relative', overflow: 'hidden' },
+  cardLeftBorder: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 6 },
+  cardInner: { flexDirection: 'row', justifyContent: 'space-between' },
+  cardLeftCol: { flex: 1, paddingRight: 12, justifyContent: 'flex-start' },
+  cardTextContent: { flex: 1, justifyContent: 'center', marginTop: 4 },
+  eventTitle: { fontSize: 17, fontWeight: 'bold', color: COLORS.TEXT_MAIN, marginBottom: 6 },
+  eventNotes: { fontSize: 13, color: COLORS.TEXT_MUTED, fontStyle: 'italic', lineHeight: 18 },
+  
+  cardRightCol: { alignItems: 'flex-end', justifyContent: 'space-between', minWidth: 120 },
+  topRightActions: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  typeBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  typeBadgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  dotsBtn: { paddingHorizontal: 6, paddingVertical: 2, marginLeft: 8 },
+  
+  pillsContainer: { alignItems: 'flex-end', gap: 4, marginBottom: 12 },
+  smallPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.BG_MAIN, borderWidth: 1, borderColor: COLORS.BORDER_DARK, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6 },
+  smallPillText: { fontSize: 10, fontWeight: '600', color: COLORS.TEXT_SECONDARY },
+  smallPillBlue: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.PRIMARY_LIGHT, borderWidth: 1, borderColor: '#bfdbfe', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6 },
+  smallPillTextBlue: { fontSize: 10, fontWeight: '600', color: COLORS.PRIMARY },
+  iconMargin: { marginRight: 4 },
+  
+  dateTimeContainer: { alignItems: 'flex-end' },
+  dateText: { fontSize: 14, fontWeight: '900', color: COLORS.TEXT_MAIN },
+  timeText: { fontSize: 12, color: COLORS.TEXT_MUTED, fontWeight: '500' },
+  
+  emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
+  emptyIcon: { marginBottom: 16, opacity: 0.5 },
+  emptyStateTitle: { fontSize: 18, fontWeight: 'bold', color: COLORS.TEXT_MUTED, marginBottom: 8 },
+  emptyStateText: { fontSize: 14, color: COLORS.TEXT_MUTED, textAlign: 'center', paddingHorizontal: 20 },
+  globalFab: { position: 'absolute', right: 24, width: 60, height: 60, borderRadius: 30, backgroundColor: COLORS.PRIMARY, justifyContent: 'center', alignItems: 'center', shadowColor: COLORS.PRIMARY, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 8, borderWidth: 2, borderColor: COLORS.TEXT_LIGHT, zIndex: 9999 },
+
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  notifBox: { backgroundColor: COLORS.BG_SURFACE, borderRadius: 24, padding: 24, width: '100%', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 15, alignItems: 'center' },
+  notifHeader: { marginBottom: 16 },
+  notifTitle: { fontSize: 20, fontWeight: '900', color: COLORS.TEXT_MAIN },
+  notifText: { fontSize: 15, color: COLORS.TEXT_SECONDARY, textAlign: 'center', lineHeight: 22, marginBottom: 28 },
+  closeNotifBtn: { backgroundColor: COLORS.PRIMARY, paddingVertical: 14, borderRadius: 14, width: '100%', alignItems: 'center' },
+  closeNotifText: { color: COLORS.TEXT_LIGHT, fontSize: 15, fontWeight: 'bold' }
 });

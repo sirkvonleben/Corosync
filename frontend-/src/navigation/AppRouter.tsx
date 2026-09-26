@@ -1,21 +1,30 @@
-// frontend-snc/src/navigation/AppRouter.tsx
+/**
+ * @file AppRouter.tsx
+ * @description Enrutador principal de la aplicación.
+ * Orquesta la navegación entre pantallas públicas (Login) y privadas (Drawer y Stack anidados).
+ */
 
+// ============================================================================
+// 1. IMPORTACIONES
+// ============================================================================
+// [A] Core / Framework
 import React, { useState, useContext } from 'react';
-import { Text, View, TouchableOpacity, Alert } from 'react-native';
+import { Text, View, TouchableOpacity, Alert, StyleSheet } from 'react-native';
 
-// Navegación
+// [B] Librerías de terceros (Vendor)
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createDrawerNavigator, DrawerContentScrollView, DrawerItemList } from '@react-navigation/drawer';
-
-// Íconos Vectoriales de Expo
+import { 
+  createDrawerNavigator, 
+  DrawerContentScrollView, 
+  DrawerItemList, 
+  DrawerContentComponentProps 
+} from '@react-navigation/drawer';
 import { Ionicons } from '@expo/vector-icons';
-
-// Utilidades
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AuthContext } from '../context/AuthContext';
 
-// Importación de Vistas
+// [C] Componentes, Hooks, Utils y Estilos internos
+import { AuthContext, useAuth } from '../context/AuthContext';
 import { LoginView } from '../screens/Auth/views/LoginView';
 import { DashboardView } from '../screens/Dashboard/views/DashboardView'; 
 import { NewEventView } from '../screens/Eventos/views/NewEventView';
@@ -28,164 +37,76 @@ import { SongDetailView } from '../screens/Repertorio/views/SongDetailView';
 import { FullCalendarView } from '../screens/Eventos/views/FullCalendarView';
 import { TunerView } from '../screens/Afinador/views/TunerView'; 
 import { PlansView } from '../screens/Perfil/views/PlansView'; 
-import { SettingsView } from '../screens/Perfil/views/SettingsView'; // 👇 NUEVA IMPORTACIÓN
+import { SettingsView } from '../screens/Perfil/views/SettingsView';
 
+// ============================================================================
+// 2. CONTRATOS LOCALES Y CONSTANTES
+// ============================================================================
 const Stack = createNativeStackNavigator();
 const Drawer = createDrawerNavigator();
 
-function CustomDrawerContent(props: any) {
-  const { handleLogout } = useContext(AuthContext);
+// Constantes inmutables
+const STORAGE_KEYS = {
+  SESSION: '@integrante_session',
+} as const;
 
-  // Variables de estado del plan (Mock para integrar con Firebase luego)
-  const diasRestantes = 14;
-  const planActual = "Free Trial";
+const ROUTES = {
+  LOGIN: 'Login',
+  MAIN_DRAWER: 'MainDrawer',
+  DASHBOARD: 'Dashboard',
+  REPERTORIO: 'Repertorio',
+  CALENDARIO: 'Calendario',
+  MEMBERS: 'Members',
+  TUNER: 'Tuner',
+  PROFILE: 'Profile',
+  CORO_CONFIG: 'CoroConfig',
+  PLANS: 'Plans',
+  SETTINGS: 'Settings',
+  NEW_EVENT: 'NewEvent',
+  NEW_SONG: 'NewSong',
+  SONG_DETAIL: 'SongDetail',
+} as const;
 
-  const confirmLogout = () => {
-    Alert.alert('Cerrar Sesión', '¿Seguro que deseas salir?', [
-      { text: 'Cancelar', style: 'cancel' }, 
-      { text: 'Salir', style: 'destructive', onPress: () => handleLogout() }
-    ]);
-  };
+const COLORS = {
+  PRIMARY: '#2563eb',
+  PRIMARY_LIGHT: '#eff6ff',
+  PRIMARY_BORDER: '#bfdbfe',
+  PRIMARY_DARK: '#1d4ed8',
+  TEXT_MAIN: '#334155',
+  TEXT_MUTED: '#64748b',
+  TEXT_SECONDARY: '#475569',
+  BG_MAIN: '#ffffff',
+  BORDER_LIGHT: '#f1f5f9',
+  PREMIUM_BG: '#fef3c7',
+  PREMIUM_TEXT: '#b45309',
+  PREMIUM_ICON: '#d97706',
+} as const;
 
-  return (
-    <View style={{ flex: 1 }}>
-      <DrawerContentScrollView {...props} contentContainerStyle={{ flexGrow: 1 }}>
-        
-        {/* 👇 CABECERA CON BOTÓN CERRAR Y CONTADOR DE PLAN 👇 */}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 16, paddingRight: 20, paddingTop: 10, paddingBottom: 20 }}>
-          <TouchableOpacity onPress={() => props.navigation.closeDrawer()} style={{ padding: 8 }}>
-            <Ionicons name="close" size={26} color="#64748b" />
-          </TouchableOpacity>
+const UI_TEXTS = {
+  LOGOUT_TITLE: 'Cerrar Sesión',
+  LOGOUT_MSG: '¿Seguro que deseas salir?',
+  CANCEL: 'Cancelar',
+  LOGOUT_CONFIRM: 'Salir',
+} as const;
 
-          <TouchableOpacity 
-            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 }}
-            onPress={() => props.navigation.navigate('Plans')}
-          >
-            <Ionicons name="time-outline" size={16} color="#2563eb" style={{ marginRight: 6 }} />
-            <Text style={{ fontSize: 12, fontWeight: '800', color: '#1d4ed8' }}>
-              {diasRestantes} días • {planActual}
-            </Text>
-          </TouchableOpacity>
-        </View>
-        
-        <View style={{ flex: 1 }}>
-          <DrawerItemList {...props} />
-        </View>
-      </DrawerContentScrollView>
+// Configuración de pantallas del Drawer para evitar repetir JSX
+const DRAWER_SCREENS = [
+  { name: ROUTES.DASHBOARD, component: DashboardView, label: 'Próximos eventos', icon: 'home-outline' as const },
+  { name: ROUTES.REPERTORIO, component: RepertoryView, label: 'Repertorio', icon: 'book-outline' as const },
+  { name: ROUTES.CALENDARIO, component: FullCalendarView, label: 'Calendario', icon: 'calendar-outline' as const },
+  { name: ROUTES.MEMBERS, component: MembersView, label: 'Integrantes', icon: 'people-outline' as const },
+  { name: ROUTES.TUNER, component: TunerView, label: 'Afinador', icon: 'options-outline' as const },
+  { name: ROUTES.PROFILE, component: ProfileView, label: 'Gestión de perfil', icon: 'person-outline' as const },
+  { name: ROUTES.CORO_CONFIG, component: CoroView, label: 'Gestión de coros', icon: 'business-outline' as const },
+];
 
-      {/* 👇 ZONA INFERIOR DEL MENÚ 👇 */}
-      <View style={{ padding: 20, borderTopWidth: 1, borderTopColor: '#f1f5f9', marginBottom: 20 }}>
-        
-        {/* BOTÓN CONFIGURACIÓN */}
-        <TouchableOpacity 
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, marginBottom: 4 }} 
-          onPress={() => props.navigation.navigate('Settings')}
-        >
-          <Ionicons name="settings-outline" size={24} color="#475569" />
-          <Text style={{ fontSize: 16, fontWeight: '700', color: '#475569' }}>Configuración</Text>
-        </TouchableOpacity>
-
-        {/* BOTÓN PLANES PREMIUM */}
-        <TouchableOpacity 
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, backgroundColor: '#fef3c7', borderRadius: 12, marginBottom: 12 }} 
-          onPress={() => props.navigation.navigate('Plans')}
-        >
-          <Ionicons name="star" size={20} color="#d97706" />
-          <Text style={{ fontSize: 16, fontWeight: '800', color: '#b45309' }}>Planes Premium</Text>
-        </TouchableOpacity>
-
-        {/* BOTÓN CERRAR SESIÓN */}
-        <TouchableOpacity 
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 10 }} 
-          onPress={confirmLogout}
-        >
-          <Ionicons name="log-out-outline" size={24} color="#334155" />
-          <Text style={{ fontSize: 16, fontWeight: '700', color: '#334155' }}>Cerrar Sesión</Text>
-        </TouchableOpacity>
-
-      </View>
-    </View>
-  );
-}
-
-function MainDrawer({ route }: any) {
-  const { role } = route.params || { role: 'director' };
-  
-  return (
-    <Drawer.Navigator 
-      drawerContent={(props) => <CustomDrawerContent {...props} />}
-      initialRouteName="Dashboard"
-      screenOptions={{
-        drawerPosition: 'right',
-        headerShown: false,
-        drawerActiveBackgroundColor: '#eff6ff',
-        drawerActiveTintColor: '#2563eb',
-        drawerInactiveTintColor: '#475569',
-        drawerStyle: { backgroundColor: '#ffffff', width: 280 },
-        drawerLabelStyle: { fontSize: 16, fontWeight: '600', marginLeft: -10 },
-      }}
-    >
-      <Drawer.Screen 
-        name="Dashboard" 
-        component={DashboardView} 
-        options={{ 
-          drawerLabel: 'Próximos eventos', 
-          drawerIcon: ({ color }) => <Ionicons name="home-outline" size={22} color={color} /> 
-        }} 
-      />
-      <Drawer.Screen 
-        name="Repertorio" 
-        component={RepertoryView} 
-        options={{ 
-          drawerLabel: 'Repertorio', 
-          drawerIcon: ({ color }) => <Ionicons name="book-outline" size={22} color={color} /> 
-        }} 
-      />
-      <Drawer.Screen 
-        name="Calendario" 
-        component={FullCalendarView} 
-        options={{ 
-          drawerLabel: 'Calendario', 
-          drawerIcon: ({ color }) => <Ionicons name="calendar-outline" size={22} color={color} /> 
-        }} 
-      />
-      <Drawer.Screen 
-        name="Members" 
-        component={MembersView} 
-        options={{ 
-          drawerLabel: 'Integrantes', 
-          drawerIcon: ({ color }) => <Ionicons name="people-outline" size={22} color={color} /> 
-        }} 
-      />
-      <Drawer.Screen 
-        name="Tuner" 
-        component={TunerView} 
-        options={{ 
-          drawerLabel: 'Afinador', 
-          drawerIcon: ({ color }) => <Ionicons name="options-outline" size={22} color={color} /> 
-        }} 
-      />
-      <Drawer.Screen 
-        name="Profile" 
-        component={ProfileView} 
-        options={{ 
-          drawerLabel: 'Gestión de perfil', 
-          drawerIcon: ({ color }) => <Ionicons name="person-outline" size={22} color={color} /> 
-        }} 
-      />
-      <Drawer.Screen 
-        name="CoroConfig" 
-        component={CoroView}
-        options={{ 
-          drawerLabel: 'Gestión de coros', 
-          drawerIcon: ({ color }) => <Ionicons name="business-outline" size={22} color={color} /> 
-        }} 
-      />
-    </Drawer.Navigator>
-  );
-}
-
-export const AppRouter = () => {
+// ============================================================================
+// 3. SUBRUTINAS, CUSTOM HOOKS Y SERVICIOS LOCALES 
+// ============================================================================
+/**
+ * Hook para manejar la autenticación de la app (desacopla AsyncStorage del Router)
+ */
+function useAppAuth() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userRole, setUserRole] = useState('');
 
@@ -195,32 +116,178 @@ export const AppRouter = () => {
   };
 
   const handleLogout = async () => {
-    await AsyncStorage.removeItem('@integrante_session');
+    await AsyncStorage.removeItem(STORAGE_KEYS.SESSION);
     setIsAuthenticated(false);
     setUserRole('');
   };
 
+  return { isAuthenticated, userRole, handleLogin, handleLogout };
+}
+
+/**
+ * Subcomponente para renderizar el contenido lateral (Drawer)
+ */
+function CustomDrawerContent(props: DrawerContentComponentProps) {
+  const { handleLogout } = useAuth();
+
+  // Mock de datos del plan
+  const planData = {
+    diasRestantes: 14,
+    planActual: "Free Trial",
+  };
+
+  const confirmLogout = () => {
+    Alert.alert(UI_TEXTS.LOGOUT_TITLE, UI_TEXTS.LOGOUT_MSG, [
+      { text: UI_TEXTS.CANCEL, style: 'cancel' }, 
+      { text: UI_TEXTS.LOGOUT_CONFIRM, style: 'destructive', onPress: () => handleLogout() }
+    ]);
+  };
+
+  return (
+    <View style={styles.drawerContainer}>
+      <DrawerContentScrollView {...props} contentContainerStyle={styles.drawerScroll}>
+        
+        {/* Cabecera del Drawer */}
+        <View style={styles.drawerHeader}>
+          <TouchableOpacity onPress={() => props.navigation.closeDrawer()} style={styles.closeBtn}>
+            <Ionicons name="close" size={26} color={COLORS.TEXT_MUTED} />
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.planBadge}
+            onPress={() => props.navigation.navigate(ROUTES.PLANS)}
+          >
+            <Ionicons name="time-outline" size={16} color={COLORS.PRIMARY} style={styles.iconMargin} />
+            <Text style={styles.planBadgeText}>
+              {planData.diasRestantes} días • {planData.planActual}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        
+        <View style={styles.drawerItemsWrapper}>
+          <DrawerItemList {...props} />
+        </View>
+      </DrawerContentScrollView>
+
+      {/* Zona Inferior del Drawer */}
+      <View style={styles.drawerFooter}>
+        <TouchableOpacity 
+          style={styles.footerBtn} 
+          onPress={() => props.navigation.navigate(ROUTES.SETTINGS)}
+        >
+          <Ionicons name="settings-outline" size={24} color={COLORS.TEXT_SECONDARY} />
+          <Text style={styles.footerBtnText}>Configuración</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity 
+          style={[styles.footerBtn, styles.premiumBtn]} 
+          onPress={() => props.navigation.navigate(ROUTES.PLANS)}
+        >
+          <Ionicons name="star" size={20} color={COLORS.PREMIUM_ICON} />
+          <Text style={[styles.footerBtnText, styles.premiumBtnText]}>Planes Premium</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity 
+          style={styles.footerBtn} 
+          onPress={confirmLogout}
+        >
+          <Ionicons name="log-out-outline" size={24} color={COLORS.TEXT_MAIN} />
+          <Text style={styles.logoutBtnText}>Cerrar Sesión</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Subcomponente de Navegación del Drawer Principal
+ */
+function MainDrawer({ route }: any) {
+  const { role } = route.params || { role: 'director' };
+  
+  return (
+    <Drawer.Navigator 
+      drawerContent={(props) => <CustomDrawerContent {...props} />}
+      initialRouteName={ROUTES.DASHBOARD}
+      screenOptions={{
+        drawerPosition: 'right',
+        headerShown: false,
+        drawerActiveBackgroundColor: COLORS.PRIMARY_LIGHT,
+        drawerActiveTintColor: COLORS.PRIMARY,
+        drawerInactiveTintColor: COLORS.TEXT_SECONDARY,
+        drawerStyle: { backgroundColor: COLORS.BG_MAIN, width: 280 },
+        drawerLabelStyle: { fontSize: 16, fontWeight: '600', marginLeft: -10 },
+      }}
+    >
+      {DRAWER_SCREENS.map((screen) => (
+        <Drawer.Screen 
+          key={screen.name}
+          name={screen.name} 
+          component={screen.component} 
+          options={{ 
+            drawerLabel: screen.label, 
+            drawerIcon: ({ color }) => <Ionicons name={screen.icon} size={22} color={color} /> 
+          }} 
+        />
+      ))}
+    </Drawer.Navigator>
+  );
+}
+
+// ============================================================================
+// 4. NÚCLEO / COMPONENTE PRINCIPAL
+// ============================================================================
+export function AppRouter() {
+  // A. Estado de Interfaz (Local) / B. Orquestación / Hooks de Dominio
+  const { isAuthenticated, userRole, handleLogin, handleLogout } = useAppAuth();
+
+  // E. Renderizado Principal (Happy Path)
   return (
     <AuthContext.Provider value={{ handleLogout }}>
       <NavigationContainer>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
+          
           {!isAuthenticated ? (
-            <Stack.Screen name="Login">
+            <Stack.Screen name={ROUTES.LOGIN}>
               {() => <LoginView onLoginSuccess={handleLogin} />}
             </Stack.Screen>
           ) : (
             <Stack.Group>
-              <Stack.Screen name="MainDrawer" component={MainDrawer} initialParams={{ role: userRole }} />
-              <Stack.Screen name="NewEvent" component={NewEventView} />
-              <Stack.Screen name="NewSong" component={NewSongView} />
-              <Stack.Screen name="SongDetail" component={SongDetailView} />
-              <Stack.Screen name="Plans" component={PlansView} /> 
-              {/* 👇 NUEVA PANTALLA DE CONFIGURACIÓN 👇 */}
-              <Stack.Screen name="Settings" component={SettingsView} />
+              <Stack.Screen 
+                name={ROUTES.MAIN_DRAWER} 
+                component={MainDrawer} 
+                initialParams={{ role: userRole }} 
+              />
+              <Stack.Screen name={ROUTES.NEW_EVENT} component={NewEventView} />
+              <Stack.Screen name={ROUTES.NEW_SONG} component={NewSongView} />
+              <Stack.Screen name={ROUTES.SONG_DETAIL} component={SongDetailView} />
+              <Stack.Screen name={ROUTES.PLANS} component={PlansView} /> 
+              <Stack.Screen name={ROUTES.SETTINGS} component={SettingsView} />
             </Stack.Group>
           )}
+
         </Stack.Navigator>
       </NavigationContainer>
     </AuthContext.Provider>
   );
-};
+}
+
+// ============================================================================
+// 5. ESTILOS
+// ============================================================================
+const styles = StyleSheet.create({
+  drawerContainer: { flex: 1 },
+  drawerScroll: { flexGrow: 1 },
+  drawerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 16, paddingRight: 20, paddingTop: 10, paddingBottom: 20 },
+  closeBtn: { padding: 8 },
+  planBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.PRIMARY_LIGHT, borderWidth: 1, borderColor: COLORS.PRIMARY_BORDER, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
+  planBadgeText: { fontSize: 12, fontWeight: '800', color: COLORS.PRIMARY_DARK },
+  iconMargin: { marginRight: 6 },
+  drawerItemsWrapper: { flex: 1 },
+  drawerFooter: { padding: 20, borderTopWidth: 1, borderTopColor: COLORS.BORDER_LIGHT, marginBottom: 20 },
+  footerBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, marginBottom: 4 },
+  footerBtnText: { fontSize: 16, fontWeight: '700', color: COLORS.TEXT_SECONDARY },
+  premiumBtn: { backgroundColor: COLORS.PREMIUM_BG, borderRadius: 12, marginBottom: 12 },
+  premiumBtnText: { fontWeight: '800', color: COLORS.PREMIUM_TEXT },
+  logoutBtnText: { fontSize: 16, fontWeight: '700', color: COLORS.TEXT_MAIN },
+});

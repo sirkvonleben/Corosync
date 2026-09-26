@@ -1,7 +1,14 @@
-// frontend-snc/src/screens/Eventos/components/ManageMembersModal.tsx
+/**
+ * @file ManageMembersModal.tsx
+ * @description Modal para gestionar la convocatoria de integrantes a un evento específico.
+ * Permite buscar, filtrar por rol y seleccionar múltiples usuarios.
+ */
 
-import React, { useState, useMemo, useEffect } from 'react'; 
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+// ============================================================================
+// 1. IMPORTACIONES
+// ============================================================================
+// [A] Core / Framework
+import React, { useState, useMemo, useEffect, useCallback, ComponentProps } from 'react'; 
 import { 
   View, 
   Text, 
@@ -10,29 +17,112 @@ import {
   Modal,
   FlatList,
   TextInput,
-  ScrollView
+  ScrollView,
+  ListRenderItem
 } from 'react-native';
 
-// Íconos Vectoriales de Expo
+// [B] Librerías de terceros (Vendor)
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+// [C] Componentes, Hooks, Utils y Estilos internos
 import { useCoroStore } from '../../../store/useCoroStore';
 import { User } from '../../../models/types'; 
 
-interface ManageMembersModalProps {
+// ============================================================================
+// 2. CONTRATOS LOCALES Y CONSTANTES
+// ============================================================================
+export interface ManageMembersModalProps {
   visible: boolean;
   onClose: () => void;
   eventId: string; 
 }
 
-export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersModalProps) => {
+export const FILTER_OPTIONS = ['Todos', 'Cantante', 'Músico', 'Polivalente'] as const;
+export type FilterOption = typeof FILTER_OPTIONS[number];
+
+// Tipado estricto inferido para los íconos
+export type IoniconsName = ComponentProps<typeof Ionicons>['name'];
+
+interface UseManageMembersReturn {
+  selectedIds: string[];
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  activeFilter: FilterOption;
+  setActiveFilter: (f: FilterOption) => void;
+  filteredUsers: User[];
+  toggleUserSelection: (id: string) => void;
+  handleConfirm: () => void;
+}
+
+// Constantes y Magic Strings inmutables
+const UI_TEXT = {
+  TITLE: 'Gestionar Convocados',
+  SUBTITLE_SUFFIX: 'integrantes seleccionados',
+  SEARCH_PLACEHOLDER: 'Buscar por nombre o apellido...',
+  EMPTY_SEARCH: 'No se encontraron integrantes',
+  CONFIRM_BTN: 'Confirmar Selección',
+  DEFAULT_ROLE: 'Integrante',
+} as const;
+
+const ICONS = {
+  MUSICIAN: 'musical-notes',
+  SINGER: 'mic',
+  POLYVALENT: 'star',
+  DEFAULT: 'person',
+  CHECK: 'checkmark',
+  CLOSE: 'close',
+  SEARCH: 'search',
+} as const;
+
+const COLORS = {
+  PRIMARY: '#2563eb',
+  PRIMARY_LIGHT: '#eff6ff',
+  PRIMARY_BORDER: '#bfdbfe',
+  TEXT_MAIN: '#1e293b',
+  TEXT_MUTED: '#94a3b8',
+  TEXT_SECONDARY: '#64748b',
+  TEXT_LIGHT: '#ffffff',
+  BG_MAIN: '#ffffff',
+  BG_INPUT: '#f8fafc',
+  BG_MUTED: '#f1f5f9',
+  BORDER: '#e2e8f0',
+  BORDER_CHECKBOX: '#cbd5e1',
+  OVERLAY: 'rgba(15, 23, 42, 0.4)',
+} as const;
+
+// ============================================================================
+// 3. SUBRUTINAS, CUSTOM HOOKS Y SERVICIOS LOCALES 
+// ============================================================================
+
+/**
+ * Subrutina pura que devuelve el nombre del ícono correspondiente a un rol.
+ */
+function getRoleIconName(role?: string): IoniconsName {
+  switch (role?.toLowerCase()) {
+    case 'músico': return ICONS.MUSICIAN;
+    case 'cantante': return ICONS.SINGER;
+    case 'polivalente': return ICONS.POLYVALENT;
+    default: return ICONS.DEFAULT;
+  }
+}
+
+/**
+ * Custom Hook que encapsula la sincronización con el estado global, el filtrado 
+ * en tiempo real de usuarios y la gestión de la selección.
+ */
+function useManageMembers(
+  eventId: string, 
+  visible: boolean, 
+  onClose: () => void
+): UseManageMembersReturn {
   const allUsers = useCoroStore((state) => state.users);
   const events = useCoroStore((state) => state.events);
   const updateEventMembers = useCoroStore((state) => state.updateEventMembers);
   
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState('Todos');
+  const [activeFilter, setActiveFilter] = useState<FilterOption>('Todos');
 
   useEffect(() => {
     if (visible && eventId) {
@@ -45,31 +135,6 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
     }
   }, [visible, eventId, events]);
 
-  const handleConfirm = () => {
-    updateEventMembers(eventId, selectedIds);
-    onClose();
-  };
-
-  const toggleUserSelection = (userId: string) => {
-    if (selectedIds.includes(userId)) {
-      setSelectedIds(selectedIds.filter(id => id !== userId));
-    } else {
-      setSelectedIds([...selectedIds, userId]);
-    }
-  };
-
-  // Función actualizada para devolver el nombre del ícono vectorial
-  const getRoleIconName = (role?: string) => {
-    switch (role?.toLowerCase()) {
-      case 'músico': return 'musical-notes';
-      case 'cantante': return 'mic';
-      case 'polivalente': return 'star';
-      default: return 'person';
-    }
-  };
-
-  const insets = useSafeAreaInsets();
-  
   const filteredUsers = useMemo(() => {
     return allUsers.filter((user) => {
       const fullName = `${user.nombre} ${user.apellido}`.toLowerCase();
@@ -85,9 +150,54 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
     });
   }, [allUsers, searchQuery, activeFilter]);
 
-  const renderUserItem = ({ item }: { item: User }) => {
+  const toggleUserSelection = (userId: string) => {
+    setSelectedIds(prev => 
+      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const handleConfirm = () => {
+    updateEventMembers(eventId, selectedIds);
+    onClose();
+  };
+
+  return {
+    selectedIds,
+    searchQuery,
+    setSearchQuery,
+    activeFilter,
+    setActiveFilter,
+    filteredUsers,
+    toggleUserSelection,
+    handleConfirm
+  };
+}
+
+// ============================================================================
+// 4. NÚCLEO / COMPONENTE PRINCIPAL
+// ============================================================================
+export function ManageMembersModal({ visible, onClose, eventId }: ManageMembersModalProps) {
+  // A. Estado de Interfaz (Local)
+  const insets = useSafeAreaInsets();
+
+  // B. Orquestación / Hooks de Dominio
+  const {
+    selectedIds,
+    searchQuery,
+    setSearchQuery,
+    activeFilter,
+    setActiveFilter,
+    filteredUsers,
+    toggleUserSelection,
+    handleConfirm
+  } = useManageMembers(eventId, visible, onClose);
+
+  // C. Orquestación de Eventos (Handlers)
+  // Utiliza useCallback para mantener estable la referencia del renderItem
+  const renderUserItem: ListRenderItem<User> = useCallback(({ item }) => {
     const isSelected = selectedIds.includes(item.id);
-    const displayRole = item.rol_calculado || item.rol || 'Integrante';
+    const displayRole = item.rol_calculado || item.rol || UI_TEXT.DEFAULT_ROLE;
+    const iconName = getRoleIconName(displayRole);
 
     return (
       <TouchableOpacity 
@@ -97,8 +207,11 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
       >
         <View style={styles.userInfo}>
           <View style={styles.avatarPlaceholder}>
-            {/* Ícono de Rol en lugar de Emoji */}
-            <Ionicons name={getRoleIconName(displayRole) as any} size={20} color={isSelected ? '#2563eb' : '#64748b'} />
+            <Ionicons 
+              name={iconName} 
+              size={20} 
+              color={isSelected ? COLORS.PRIMARY : COLORS.TEXT_SECONDARY} 
+            />
           </View>
           <View>
             <Text style={styles.userName}>{item.nombre} {item.apellido}</Text>
@@ -107,45 +220,47 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
         </View>
 
         <View style={[styles.checkbox, isSelected && styles.checkboxActive]}>
-          {/* Ícono Checkmark Nativo */}
-          {isSelected && <Ionicons name="checkmark" size={16} color="#ffffff" />}
+          {isSelected && <Ionicons name={ICONS.CHECK} size={16} color={COLORS.TEXT_LIGHT} />}
         </View>
       </TouchableOpacity>
     );
-  };
+  }, [selectedIds, toggleUserSelection]);
 
-  const filterOptions = ['Todos', 'Cantante', 'Músico', 'Polivalente'];
+  // D. Cláusulas de Guarda (Early Returns para Error/Loading)
+  // Modals nativos de React Native manejan su visibilidad sin Early Returns duros para no cortar la animación de salida.
 
+  // E. Renderizado Principal (Happy Path)
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           
+          {/* Cabecera */}
           <View style={styles.modalHeader}>
             <View>
-              <Text style={styles.modalTitle}>Gestionar Convocados</Text>
+              <Text style={styles.modalTitle}>{UI_TEXT.TITLE}</Text>
               <Text style={styles.modalSubtitle}>
-                {selectedIds.length} integrantes seleccionados
+                {selectedIds.length} {UI_TEXT.SUBTITLE_SUFFIX}
               </Text>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-              {/* Botón de Cerrar Vectorial */}
-              <Ionicons name="close" size={20} color="#64748b" />
+              <Ionicons name={ICONS.CLOSE} size={20} color={COLORS.TEXT_SECONDARY} />
             </TouchableOpacity>
           </View>
 
+          {/* Buscador y Filtros */}
           <View style={styles.filterSection}>
             <TextInput
               style={styles.searchInput}
-              placeholder="Buscar por nombre o apellido..."
-              placeholderTextColor="#94a3b8"
+              placeholder={UI_TEXT.SEARCH_PLACEHOLDER}
+              placeholderTextColor={COLORS.TEXT_MUTED}
               value={searchQuery}
               onChangeText={setSearchQuery}
               autoCorrect={false}
             />
             
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-              {filterOptions.map((option) => (
+              {FILTER_OPTIONS.map((option) => (
                 <TouchableOpacity
                   key={option}
                   style={[styles.filterChip, activeFilter === option && styles.filterChipActive]}
@@ -159,6 +274,7 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
             </ScrollView>
           </View>
 
+          {/* Lista de Usuarios */}
           <FlatList
             data={filteredUsers}
             keyExtractor={(item) => item.id}
@@ -167,16 +283,16 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={
               <View style={styles.emptyState}>
-                {/* Ícono de Búsqueda Vacía */}
-                <Ionicons name="search" size={48} color="#cbd5e1" style={{ marginBottom: 12 }} />
-                <Text style={styles.emptyStateText}>No se encontraron integrantes</Text>
+                <Ionicons name={ICONS.SEARCH} size={48} color={COLORS.BORDER_CHECKBOX} style={styles.emptyIcon} />
+                <Text style={styles.emptyStateText}>{UI_TEXT.EMPTY_SEARCH}</Text>
               </View>
             }
           />
 
+          {/* Botón Guardar Responsivo al SafeArea */}
           <SafeAreaView style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
             <TouchableOpacity style={styles.btnSave} onPress={handleConfirm}>
-              <Text style={styles.btnSaveText}>Confirmar Selección</Text>
+              <Text style={styles.btnSaveText}>{UI_TEXT.CONFIRM_BTN}</Text>
             </TouchableOpacity>
           </SafeAreaView>
 
@@ -184,16 +300,19 @@ export const ManageMembersModal = ({ visible, onClose, eventId }: ManageMembersM
       </View>
     </Modal>
   );
-};
+}
 
+// ============================================================================
+// 5. ESTILOS
+// ============================================================================
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+    backgroundColor: COLORS.OVERLAY,
     justifyContent: 'flex-end', 
   },
   modalContent: {
-    backgroundColor: '#ffffff',
+    backgroundColor: COLORS.BG_MAIN,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     height: '85%', 
@@ -209,23 +328,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: COLORS.BG_MUTED,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#1e293b',
+    color: COLORS.TEXT_MAIN,
   },
   modalSubtitle: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#3b82f6',
+    color: COLORS.PRIMARY,
     marginTop: 2,
   },
   closeBtn: {
     width: 36,
     height: 36,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: COLORS.BG_MUTED,
     borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
@@ -234,18 +353,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: COLORS.BG_MUTED,
     paddingBottom: 16,
   },
   searchInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: COLORS.BG_INPUT,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.BORDER,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
     fontSize: 15,
-    color: '#1e293b',
+    color: COLORS.TEXT_MAIN,
     fontWeight: '500',
     marginBottom: 16,
   },
@@ -256,21 +375,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: COLORS.BG_MUTED,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.BORDER,
   },
   filterChipActive: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#bfdbfe',
+    backgroundColor: COLORS.PRIMARY_LIGHT,
+    borderColor: COLORS.PRIMARY_BORDER,
   },
   filterChipText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
+    color: COLORS.TEXT_SECONDARY,
   },
   filterChipTextActive: {
-    color: '#2563eb',
+    color: COLORS.PRIMARY,
     fontWeight: '700',
   },
   listContent: {
@@ -282,15 +401,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 16,
-    backgroundColor: '#ffffff',
+    backgroundColor: COLORS.BG_MAIN,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: COLORS.BORDER,
     borderRadius: 16,
     marginBottom: 12,
   },
   userRowSelected: {
-    borderColor: '#bfdbfe',
-    backgroundColor: '#eff6ff',
+    borderColor: COLORS.PRIMARY_BORDER,
+    backgroundColor: COLORS.PRIMARY_LIGHT,
   },
   userInfo: {
     flexDirection: 'row',
@@ -301,19 +420,19 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: COLORS.BG_MUTED,
     justifyContent: 'center',
     alignItems: 'center',
   },
   userName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1e293b',
+    color: COLORS.TEXT_MAIN,
   },
   userRole: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748b',
+    color: COLORS.TEXT_SECONDARY,
     marginTop: 2,
   },
   checkbox: {
@@ -321,45 +440,48 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#ffffff',
+    borderColor: COLORS.BORDER_CHECKBOX,
+    backgroundColor: COLORS.BG_MAIN,
     justifyContent: 'center',
     alignItems: 'center',
   },
   checkboxActive: {
-    backgroundColor: '#2563eb',
-    borderColor: '#2563eb',
+    backgroundColor: COLORS.PRIMARY,
+    borderColor: COLORS.PRIMARY,
   },
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 40,
   },
+  emptyIcon: {
+    marginBottom: 12,
+  },
   emptyStateText: {
     fontSize: 14,
-    color: '#64748b',
+    color: COLORS.TEXT_SECONDARY,
     fontWeight: '500',
   },
   bottomBar: {
     padding: 20,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    backgroundColor: '#ffffff',
+    borderTopColor: COLORS.BG_MUTED,
+    backgroundColor: COLORS.BG_MAIN,
   },
   btnSave: {
-    backgroundColor: '#2563eb',
+    backgroundColor: COLORS.PRIMARY,
     borderRadius: 14,
     paddingVertical: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#2563eb',
+    shadowColor: COLORS.PRIMARY,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 4,
   },
   btnSaveText: {
-    color: '#ffffff',
+    color: COLORS.TEXT_LIGHT,
     fontWeight: '800',
     fontSize: 15,
   },
