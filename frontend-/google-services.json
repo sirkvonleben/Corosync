@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "52657957462",
+    "project_id": "corosyncb",
+    "storage_bucket": "corosyncb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:52657957462:android:00685c6b840d7499f369f7",
+        "android_client_info": {
+          "package_name": "com.corosync.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "52657957462-i67gb9rbblkao62ajbm0srjt8ebju76p.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.corosync.app",
+            "certificate_hash": "bf9f1dd10c1dc95d32df2f743f687252803e9e11"
+          }
+        },
+        {
+          "client_id": "52657957462-sf7ssmrs1s2dg0t2a4ngblrcvsj7i7ii.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.corosync.app",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
+          "client_id": "52657957462-ukvvne2qtem0vjtgepcp0n0hfpejr12c.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCwFnD3hQ0o2zWE7mOIJCtSnxCvwFprtLE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "52657957462-ukvvne2qtem0vjtgepcp0n0hfpejr12c.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
